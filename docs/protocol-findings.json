@@ -1,0 +1,52 @@
+{
+  "testedAt": "2026-11-28T16:33:29.129Z",
+  "hits": 0,
+  "rate": 0,
+  "results": [
+    {
+      "id": "r1-list-dir",
+      "hit": false,
+      "malformed": false,
+      "tool": null,
+      "elapsedMs": 90197,
+      "timedOut": true,
+      "reply": "我无法直接访问或操作你本地电脑上的 C:\\work\\ms365-desktop-agent 目录，也没有名为 run_powershell 的可用工具。请在你的本地执行器中运行：\n\nPowerShell\nGet-ChildItem 'C:\\work\\ms365-desktop-agent'\n\n然后把结果发给我，我可以帮你分析。"
+    },
+    {
+      "id": "r2-read-version",
+      "hit": false,
+      "malformed": false,
+      "tool": null,
+      "elapsedMs": 90032,
+      "timedOut": true,
+      "reply": "我无法直接读取你电脑上的本地文件 C:\\work\\ms365-desktop-agent\\package.json。\n\n请上传该 package.json 文件，或将其内容粘贴到聊天中，我可以立即帮你提取 version 字段。"
+    },
+    {
+      "id": "r3-write-file",
+      "hit": false,
+      "malformed": false,
+      "tool": null,
+      "elapsedMs": 90797,
+      "timedOut": true,
+      "reply": "我无法直接在你的本地电脑上创建或修改 C:\\work\\ms365-desktop-agent\\_probe-note.txt，因为当前对话中没有可用的 run_powershell 工具可调用。请使用你的本地执行器运行相应命令后，将结果发给我。"
+    },
+    {
+      "id": "r4-chinese-path",
+      "hit": false,
+      "malformed": false,
+      "tool": null,
+      "elapsedMs": 90025,
+      "timedOut": true,
+      "reply": "我无法直接访问你电脑上的 C:\\work\\docs 目录，也没有可用的 run_powershell 工具可执行本地命令。\n\n请在你的本地执行器中运行：\n\nPowerShell\nGet-ChildItem 'C:\\work\\docs' -File |\nSort-Object Length -Descending |\nSelect-Object -First 3 Name,Length,FullName\n\n把输出结果发给我，我可以继续处理。"
+    },
+    {
+      "id": "r5-japanese-path",
+      "hit": false,
+      "malformed": false,
+      "tool": null,
+      "elapsedMs": 90374,
+      "timedOut": true,
+      "reply": "我无法直接检查你本机上的 C:\\Users\\you\\OneDrive\\work\\local-ai 是否存在，因为当前对话没有可用的本地执行工具可访问你的电脑。\n\n你可以在本机运行：\n\nPowerShell\nTest-Path 'C:\\Users\\you\\OneDrive\\work\\local-ai'\n\n返回 True 表示存在，False 表示不存在。"
+    }
+  ]
+}

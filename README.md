@@ -1,0 +1,112 @@
+# MS365 Copilot 桌面代理
+
+> 用 Electron 驱动**真实 Edge** 里的 Microsoft 365 Copilot：让它出命令，本地执行，再把结果贴回去。
+> A desktop agent that drives Microsoft 365 Copilot in a real Edge instance over CDP.
+
+> [!WARNING]
+> 这是一个**个人自用**的概念验证项目。用 UI 自动化驱动 M365 Copilot 不符合微软服务条款的精神，账号风险由使用者自负；
+> 不要用于团队分发、生产环境或无人值守批量任务。企业场景请走官方 [Work IQ / Copilot APIs](https://learn.microsoft.com/en-us/microsoft-365/copilot/extensibility/copilot-apis-overview)。
+
+## 它解决什么问题
+
+M365 Copilot 没有能「跑本地命令」的官方接口：
+
+- Graph 的 Copilot Chat API 还在 preview，只回文本、不能执行动作；
+- 自己接模型（OpenAI/DeepSeek）又要额外付费，还拿不到 Copilot 的企业数据 grounding。
+
+所以这里走另一条路：**把网页版 Copilot 当成会写命令的顾问**，命令在本机执行，输出回贴给它。整个循环就是：
+
+```
+任务 → Copilot 输出一条 PowerShell → 本地执行 → TOOL_RESULT 回贴 → 下一步 / 结论
+```
+
+## 工作原理
+
+```
+┌──────────────┐   CDP(WebSocket)   ┌────────────────────┐
+│ Electron 主进程 │ ◄────────────────► │ 真实 Edge（独立 profile）│
+│  · 写/读输入框  │                    │  copilot.cloud.microsoft │
+│  · 解析命令     │                    └────────────────────┘
+│  · 执行 PowerShell │
+└──────────────┘
+        │ 事件流（每一步都推给界面）
+        ▼
+   卡片式 UI：Copilot 说了什么 → 要跑什么 → 结果 → 结论
+```
+
+关键点：
+
+- **不打包 Chromium、不用 puppeteer**，只连本机已有的 Edge（`--remote-debugging-port`），登录态、MFA、条件访问都走正常浏览器；
+- **不要求模型「假装有工具」**——它会否认。改成「你出命令、我执行、结果我贴回来」，服从率从 0/5 变 5/5；
+- **输入用剪贴板粘贴**而不是逐字注入（详见下文踩坑记录）；
+- 所有发送统一限速，避免被风控当机器人。
+
+## 已实现
+
+- 启动/复用 Edge、独立 profile、调试端口对接
+- 多行中日文文本的可靠输入（剪贴板粘贴 + 回读校验，不一致就不发）
+- 回复读取、停止按钮消失 + 正文稳定的结束判定
+- 命令解析（语言标签块）、重复命令熔断、最大步数
+- PowerShell 执行：UTF-8 全链路、超时、`$Error.Count` 失败标记、保头保尾截断
+- 只读策略：写/删/进程/网络类命令默认拦截并回传原因
+- 卡片式 UI + 启动日志 + 异常弹框
+- 打包：`portable.exe` 与免安装 `zip`
+
+## 快速开始
+
+### 用打包版
+
+从 Releases 下载 `MS365DesktopAgent-*-x64.zip`，解压后双击 `MS365DesktopAgent.exe`（未签名，SmartScreen 需点「更多信息 → 仍要运行」）。
+
+1. 点 **启动 / 连接浏览器**，在弹出的 Edge 里登录 Microsoft 365（含 MFA）
+2. 状态变「就绪」后，输入任务 → **开始**
+
+数据目录默认 `C:\Users\Public\Ms365DesktopAgent`（ASCII 路径，中日文用户名下也安全）。
+Edge 登录态受 DPAPI 加密，**换机器必须重新登录**。
+
+### 从源码
+
+```powershell
+npm install
+npm run dev          # 开发
+npm run typecheck && npm test
+npm run dist:win     # 产出 portable.exe / zip
+```
+
+## 三个踩过的坑（都写进代码注释了）
+
+1. **协议框定**：说「你有 run_powershell 工具」→ 它回答「我没有这个工具」。改成「你出命令、我执行、结果以 `TOOL_RESULT:` 贴回」→ 5/5 命中。
+2. **输入会吞字**：`Input.insertText` 分块灌入时，Lexical 的异步状态更新互相打架，出现丢字、整行被吞、尾部字符错位。改成**写系统剪贴板 + Ctrl+V** 原子粘贴，并在发送前逐字符校验，不一致就中止。
+3. **结束判定**：`[data-testid="loading-message"]` 会一直留在 DOM 里，不能当结束信号；可用信号是「停止按钮消失 + 正文 2.5s 不变」。
+
+## 风控与节流
+
+| 参数 | 默认值 | 作用 |
+|---|---|---|
+| 最小间隔 | 6s × ±35% 抖动 | 不留固定节拍 |
+| 周期性长休 | 每 8 条休 45–90s | 打断持续高速节奏 |
+| 滚动小时上限 | 40 条 | 硬闸，超了抛错停下 |
+
+另外：同一时间只操作一个标签页，不做并行发送，不做夜间无人值守。
+
+## 目录结构
+
+```
+src/main/edge/     CDP 客户端、Edge 启动器、页面适配（写/读/拆命令）
+src/main/agent/    回合循环、PowerShell 执行器、命令策略
+src/main/index.ts  Electron 主进程、IPC、启动日志
+src/renderer/      卡片式界面
+tools/spike/       研究用脚本（探针、协议实验、粘贴验证）
+docs/              调研记录：协议服从度、循环行为、M0 通道笔记
+```
+
+## 限制
+
+- 页面改版会让选择器失效（集中在 `src/main/edge/page.ts` 的 `SELECTORS`）
+- 只支持 Windows（依赖 Edge + PowerShell）
+- 「停止」只在两步之间生效，等待回复时不会立刻中断
+- 不做人工审批弹框：只读策略是自动拒绝，不是「问你要不要」
+
+## License
+
+MIT，见 [LICENSE](LICENSE)。与 Microsoft 无关联，不代表微软立场。

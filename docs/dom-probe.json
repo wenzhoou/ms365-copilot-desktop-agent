@@ -1,0 +1,356 @@
+{
+  "probe": {
+    "url": "https://copilot.cloud.microsoft/chat?es=SSR&redirfrom=userTypeCookie&redirfrom=cosmicRingCookie&redirfrom=mcmToCcm",
+    "title": "聊天 | Microsoft Copilot",
+    "lang": "zh-CN",
+    "composer": {
+      "tag": "SPAN",
+      "id": "m365-chat-editor-target-element",
+      "role": "textbox",
+      "ariaLabel": "向 Copilot 发送消息",
+      "testid": null,
+      "cls": "fai-EditorInput__input r18fti29 r18aquq2 ___dilz7s0 f1pe8h68 f1239lcr fv5qcn6 f1a3p1vp fdm3o16 fkmyikg f1tudvs5 fajf0s3 "
+    },
+    "composerParent": {
+      "tag": "SPAN",
+      "id": null,
+      "role": null,
+      "ariaLabel": null,
+      "testid": null,
+      "cls": "fai-EditorInput r1x54j0a fai-BebopLiteChatInput__editor ___1gf5kkh frl7btn f19n0e5 f5zp4f f1p9o1ba fkmyikg fdm3o16 f1239"
+    },
+    "main": {
+      "tag": "MAIN",
+      "id": "m365-copilot-app-layout-content",
+      "role": null,
+      "ariaLabel": null,
+      "testid": null,
+      "cls": "U05haGFn"
+    },
+    "bodyChildren": [
+      {
+        "tag": "I",
+        "id": null,
+        "role": "none",
+        "ariaLabel": null,
+        "testid": null,
+        "cls": ""
+      },
+      {
+        "tag": "DIV",
+        "id": "root",
+        "role": null,
+        "ariaLabel": null,
+        "testid": null,
+        "cls": ""
+      },
+      {
+        "tag": "SCRIPT",
+        "id": null,
+        "role": null,
+        "ariaLabel": null,
+        "testid": null,
+        "cls": ""
+      },
+      {
+        "tag": "DIV",
+        "id": null,
+        "role": null,
+        "ariaLabel": null,
+        "testid": null,
+        "cls": ""
+      },
+      {
+        "tag": "DIV",
+        "id": null,
+        "role": null,
+        "ariaLabel": null,
+        "testid": null,
+        "cls": "fui-FluentProvider_R_2im_ ___1uxlrft f1euv43f f15twtuk f1vgc2s3 f1e31b4d f494woh"
+      },
+      {
+        "tag": "DIV",
+        "id": null,
+        "role": null,
+        "ariaLabel": null,
+        "testid": null,
+        "cls": "fui-FluentProvider_R_2im_ ___1uxlrft f1euv43f f15twtuk f1vgc2s3 f1e31b4d f494woh"
+      },
+      {
+        "tag": "IFRAME",
+        "id": null,
+        "role": null,
+        "ariaLabel": null,
+        "testid": null,
+        "cls": ""
+      },
+      {
+        "tag": "DIV",
+        "id": "floodgate-survey-container",
+        "role": null,
+        "ariaLabel": null,
+        "testid": null,
+        "cls": ""
+      },
+      {
+        "tag": "STYLE",
+        "id": null,
+        "role": null,
+        "ariaLabel": null,
+        "testid": null,
+        "cls": ""
+      },
+      {
+        "tag": "I",
+        "id": null,
+        "role": "none",
+        "ariaLabel": null,
+        "testid": null,
+        "cls": ""
+      }
+    ],
+    "roleCounts": {
+      "none": 14,
+      "navigation": 1,
+      "toolbar": 1,
+      "button": 8,
+      "img": 1,
+      "status": 1,
+      "textbox": 1,
+      "presentation": 2,
+      "menu": 1,
+      "menuitem": 6,
+      "tooltip": 3,
+      "tablist": 1,
+      "tab": 1
+    },
+    "testids": [
+      "header-wordmark",
+      "app-launcher-waffle-button",
+      "tasks-launcher-button",
+      "nav-toggle-button",
+      "nav-footer",
+      "nav-footer-cta",
+      "nav-footer-upsell",
+      "above-input",
+      "above-input-reserved-space",
+      "PlusMenuButton",
+      "PlusMenuPopover",
+      "PlusMenuItemAttachContent",
+      "PlusMenuItemAskAgent",
+      "ConvergeToolsSourcesItemimageGeneration",
+      "ConvergeToolsSourcesItemAllAgents",
+      "bebop-lite-content-below",
+      "grounding-menu",
+      "peek-pivot-files"
+    ],
+    "buttons": [
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "role": "button",
+        "ariaLabel": "应用等",
+        "testid": "app-launcher-waffle-button",
+        "cls": "fx-Button dUxVT3VK bWQtaGdj ___dxwzpk0 f1szoe96 f44c6la f1d2rq10 f1smz2ig fkjcd9x ff14ir3 f19i1jdq fco6ytz fpueoau",
+        "text": ""
+      },
+      {
+        "tag": "A",
+        "id": null,
+        "role": "button",
+        "ariaLabel": "任务",
+        "testid": "tasks-launcher-button",
+        "cls": "fx-Button dUxVT3VK bWQtaGdj VUticjF0 dGExZkt5",
+        "text": ""
+      },
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "role": null,
+        "ariaLabel": "折叠边栏",
+        "testid": "nav-toggle-button",
+        "cls": "fx-Button dUxVT3VK bWQtaGdj Ujk1Smdv OGIzb3BS",
+        "text": ""
+      },
+      {
+        "tag": "BUTTON",
+        "id": "menu_r_eg_",
+        "role": "button",
+        "ariaLabel": "智能体",
+        "testid": null,
+        "cls": "fui-NavItem rdi7s9k fai-CopilotNavItem XzJuclFv MHRTLV84 fui-SplitNavItem__navItem fai-SplitCopilotNavItem__navItem ckhN",
+        "text": "智能体"
+      },
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "role": null,
+        "ariaLabel": null,
+        "testid": null,
+        "cls": "fai-SplitCopilotNavCategoryItem__navCategoryItem ZDZGamNS d2VoMzVY UHRpNno0 aDJ3cUJj LTZUcmpE XzJuclFv MHRTLV84",
+        "text": "聊天"
+      },
+      {
+        "tag": "BUTTON",
+        "id": "menu_R_1r7ead7da5imim_",
+        "role": "button",
+        "ariaLabel": "更多",
+        "testid": null,
+        "cls": "fui-Button r1f29ykk fui-MenuButton fui-SplitNavItem__menuButton fai-SplitCopilotNavItem__menuButton OEhnZG40 WnBiQUYz ZV",
+        "text": ""
+      },
+      {
+        "tag": "DIV",
+        "id": null,
+        "role": "button",
+        "ariaLabel": "文 轴, 工作帐户",
+        "testid": null,
+        "cls": "R09Rd0JW",
+        "text": ""
+      },
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "role": null,
+        "ariaLabel": null,
+        "testid": null,
+        "cls": "",
+        "text": ""
+      },
+      {
+        "tag": "BUTTON",
+        "id": "infolabel-_r_fm___infoButton",
+        "role": null,
+        "ariaLabel": "information",
+        "testid": null,
+        "cls": "fui-InfoButton fui-InfoLabel__infoButton ___q4k2e40 f122n59 f1ewtqcl ftuwxu6 f4d9j23 f1iuv45f f12kltsn f10pi13n f1c21dwh",
+        "text": ""
+      },
+      {
+        "tag": "BUTTON",
+        "id": "menu_R_d9da5imim_",
+        "role": null,
+        "ariaLabel": "设置及其他",
+        "testid": null,
+        "cls": "fx-MenuButton c3o2dFJL fx-Button dUxVT3VK bWFXRGZI UDZCTjRN Wjc1aEdx R2RvMkpj WVlwaXNm R19HWnlP",
+        "text": ""
+      },
+      {
+        "tag": "BUTTON",
+        "id": "menu_R_chkaaqlbb9v6e5imim_",
+        "role": "button",
+        "ariaLabel": "自动，模型选择器",
+        "testid": null,
+        "cls": "fui-Button r1f29ykk fai-bebop ___1y7n58g f1c21dwh f1p3nwhy f11589ue f1q5o8ev f1pdflbu f19n0e5 f1t94bn6 f1s2uweq fr80ssc ",
+        "text": "自动"
+      },
+      {
+        "tag": "BUTTON",
+        "id": "_R_bhkaaqlbb9v6e5imim_",
+        "role": "button",
+        "ariaLabel": "商业数据保护徽章。",
+        "testid": null,
+        "cls": "fui-Button r1f29ykk eDNMekR3 eDNMekR3 fai-bebop ___q3eznd0 f1c21dwh f1p3nwhy f11589ue f1q5o8ev f1pdflbu f19n0e5 fcrct79 ",
+        "text": ""
+      },
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "role": null,
+        "ariaLabel": "临时聊天",
+        "testid": null,
+        "cls": "fui-Button r1f29ykk fui-ToggleButton fai-bebop ___1a8aiem f1c21dwh f1p3nwhy f11589ue f1q5o8ev f1pdflbu f19n0e5 fcrct79 f",
+        "text": ""
+      },
+      {
+        "tag": "BUTTON",
+        "id": "moreButton",
+        "role": null,
+        "ariaLabel": "设置及其他",
+        "testid": null,
+        "cls": "fui-Button r1f29ykk fai-bebop ___q3eznd0 f1c21dwh f1p3nwhy f11589ue f1q5o8ev f1pdflbu f19n0e5 fcrct79 f1s2uweq fr80ssc f",
+        "text": ""
+      },
+      {
+        "tag": "BUTTON",
+        "id": "menu_r_ei_",
+        "role": "button",
+        "ariaLabel": "添加和管理来源",
+        "testid": "PlusMenuButton",
+        "cls": "fx-Button dUxVT3VK clFCMWYt Qi1GT1o5",
+        "text": ""
+      },
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "role": null,
+        "ariaLabel": "开始听写",
+        "testid": null,
+        "cls": "fui-Button r1f29ykk fai-bebop ___1t1kv5l fxugw4r fhh09w3 f1llp1o6 f71zf03 f1vjn2nj f19n0e5 fcrct79 f1s2uweq fr80ssc f1uk",
+        "text": ""
+      },
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "role": null,
+        "ariaLabel": null,
+        "testid": null,
+        "cls": "fx-Suggestion RXF4dXNJ",
+        "text": "优化写作"
+      },
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "role": null,
+        "ariaLabel": null,
+        "testid": null,
+        "cls": "fx-Suggestion RXF4dXNJ",
+        "text": "起草内容"
+      },
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "role": null,
+        "ariaLabel": null,
+        "testid": null,
+        "cls": "fx-Suggestion RXF4dXNJ",
+        "text": "总结"
+      },
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "role": null,
+        "ariaLabel": null,
+        "testid": null,
+        "cls": "fx-Suggestion RXF4dXNJ",
+        "text": "查找内容"
+      },
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "role": null,
+        "ariaLabel": "打开提示库",
+        "testid": null,
+        "cls": "fx-SuggestionOverflowButton V2FpVk0x",
+        "text": ""
+      },
+      {
+        "tag": "BUTTON",
+        "id": "peek-files-tab",
+        "role": "tab",
+        "ariaLabel": null,
+        "testid": "peek-pivot-files",
+        "cls": "fui-Tab fai-BebopGroundingCommandBarTab__tab fai-BebopGroundingCommandBarTab__tab fai-bebop ___1cz3k91 f122n59 f88035w f",
+        "text": "文件文件"
+      }
+    ],
+    "textLen": 149
+  },
+  "pageTargets": [
+    {
+      "id": "774518227AEE040ACF4C82525E98406B",
+      "title": "聊天 | Microsoft Copilot",
+      "url": "https://copilot.cloud.microsoft/chat?es=SSR&redirfrom=userTypeCookie&redirfrom=cosmicRingCookie&redirfrom=mcmToCcm"
+    }
+  ]
+}

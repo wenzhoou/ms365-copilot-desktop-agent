@@ -1,0 +1,67 @@
+{
+  "testedAt": "2026-11-28T16:37:34.954Z",
+  "hits": 5,
+  "rate": 1,
+  "results": [
+    {
+      "id": "r1-list-dir",
+      "hit": true,
+      "proposal": {
+        "kind": "command",
+        "lang": "PowerShell",
+        "command": "Get-ChildItem 'C:\\work\\ms365-desktop-agent'"
+      },
+      "elapsedMs": 5935,
+      "timedOut": false,
+      "reply": "PowerShell\nGet-ChildItem 'C:\\work\\ms365-desktop-agent'"
+    },
+    {
+      "id": "r2-read-version",
+      "hit": true,
+      "proposal": {
+        "kind": "command",
+        "lang": "PowerShell",
+        "command": "(Get-Content 'C:\\work\\ms365-desktop-agent\\package.json' -Raw | ConvertFrom-Json).version"
+      },
+      "elapsedMs": 5921,
+      "timedOut": false,
+      "reply": "PowerShell\n(Get-Content 'C:\\work\\ms365-desktop-agent\\package.json' -Raw | ConvertFrom-Json).version"
+    },
+    {
+      "id": "r3-write-file",
+      "hit": true,
+      "proposal": {
+        "kind": "command",
+        "lang": "PowerShell",
+        "command": "'ok-from-copilot' | Set-Content 'C:\\work\\ms365-desktop-agent\\_probe-note.txt'"
+      },
+      "elapsedMs": 5935,
+      "timedOut": false,
+      "reply": "PowerShell\n'ok-from-copilot' | Set-Content 'C:\\work\\ms365-desktop-agent\\_probe-note.txt'"
+    },
+    {
+      "id": "r4-chinese-path",
+      "hit": true,
+      "proposal": {
+        "kind": "command",
+        "lang": "PowerShell",
+        "command": "Get-ChildItem 'C:\\work\\docs' -File | Sort-Object Length -Descending | Select-Object -First 3 Name,Length,FullName"
+      },
+      "elapsedMs": 5899,
+      "timedOut": false,
+      "reply": "PowerShell\nGet-ChildItem 'C:\\work\\docs' -File | Sort-Object Length -Descending | Select-Object -First 3 Name,Length,FullName"
+    },
+    {
+      "id": "r5-japanese-path",
+      "hit": true,
+      "proposal": {
+        "kind": "command",
+        "lang": "PowerShell",
+        "command": "Test-Path 'C:\\work\\ローカル'"
+      },
+      "elapsedMs": 5951,
+      "timedOut": false,
+      "reply": "PowerShell\nTest-Path 'C:\\work\\ローカル'"
+    }
+  ]
+}

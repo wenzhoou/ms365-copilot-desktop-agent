@@ -1,0 +1,30 @@
+{
+  "task": "读一下 C:\\work\\ms365-desktop-agent\\config.yaml，告诉我里面配了哪些项。",
+  "policy": "readonly",
+  "minInterval": 7000,
+  "sends": 3,
+  "testedAt": "2026-11-28T17:00:56.965Z",
+  "trace": [
+    {
+      "step": 1,
+      "kind": "command",
+      "command": "Get-Content 'C:\\work\\ms365-desktop-agent\\config.yaml'",
+      "blocked": false,
+      "result": {
+        "ok": true,
+        "exitCode": 0,
+        "timedOut": false,
+        "elapsedMs": 417,
+        "truncated": false,
+        "output": "Get-Content : 找不到路径“C:\\work\\ms365-desktop-agent\\config.yaml”，因为该路径不存在。\r\n所在位置 行:1 字符: 1\r\n+ Get-Content 'C:\\work\\ms365-desktop-agent\\config ...\r\n+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : ObjectNotFound: (C:\\Users\\you\\On...ent\\config.yaml:String) [Get-Content], ItemNotFoundEx \r\n   ception\r\n    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetContentCommand\r\n \r\n"
+      },
+      "reply": "PowerShell\nGet-Content 'C:\\work\\ms365-desktop-agent\\config.yaml'"
+    },
+    {
+      "step": 2,
+      "kind": "answer",
+      "text": "找不到 C:\\work\\ms365-desktop-agent\\config.yaml，该文件不存在，因此无法读取配置项。请确认文件名或位置；如果要查找可能的配置文件，可提供进一步任务。",
+      "reply": "ANSWER: 找不到 C:\\work\\ms365-desktop-agent\\config.yaml，该文件不存在，因此无法读取配置项。请确认文件名或位置；如果要查找可能的配置文件，可提供进一步任务。"
+    }
+  ]
+}

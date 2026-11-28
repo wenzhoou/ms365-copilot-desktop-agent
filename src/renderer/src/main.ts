@@ -1,0 +1,176 @@
+type AgentEvent =
+  | { type: 'status'; status: string; message?: string }
+  | { type: 'assistant'; step: number; text: string }
+  | { type: 'command'; step: number; command: string }
+  | { type: 'blocked'; step: number; command: string; rule: string }
+  | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
+  | { type: 'answer'; text: string }
+  | { type: 'error'; message: string }
+  | { type: 'done'; steps: number; sends: number };
+
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+const statusEl = $('status');
+const subtitle = $('subtitle');
+const logEl = $('log');
+const taskEl = $<HTMLTextAreaElement>('task');
+const policyEl = $<HTMLSelectElement>('policy');
+const intervalEl = $<HTMLInputElement>('interval');
+const btnStart = $<HTMLButtonElement>('btn-start');
+const btnStop = $<HTMLButtonElement>('btn-stop');
+const btnEdge = $<HTMLButtonElement>('btn-edge');
+
+let running = false;
+
+function setStatus(text: string, kind: 'idle' | 'busy' | 'ok' | 'err' = 'idle'): void {
+  statusEl.textContent = text;
+  statusEl.className = `pill ${kind}`;
+}
+
+function setRunning(value: boolean): void {
+  running = value;
+  btnStart.disabled = value;
+  btnStop.disabled = !value;
+  btnEdge.disabled = value;
+}
+
+function card(kind: string, title: string, body?: string | Node): HTMLElement {
+  const el = document.createElement('article');
+  el.className = `card ${kind}`;
+
+  const head = document.createElement('div');
+  head.className = 'card-head';
+  head.textContent = title;
+  el.appendChild(head);
+
+  if (typeof body === 'string') {
+    const pre = document.createElement('pre');
+    pre.className = 'card-body';
+    pre.textContent = body;
+    el.appendChild(pre);
+  } else if (body) {
+    el.appendChild(body);
+  }
+
+  logEl.appendChild(el);
+  logEl.scrollTop = logEl.scrollHeight;
+  return el;
+}
+
+function clearLog(): void {
+  logEl.replaceChildren();
+}
+
+function renderEvent(e: AgentEvent): void {
+  switch (e.type) {
+    case 'status':
+      if (e.status === 'running') setStatus(e.message ?? '运行中', 'busy');
+      else if (e.status === 'stopped') {
+        setStatus('已停止', 'idle');
+        card('status', '已停止', e.message ?? '');
+      } else {
+        setStatus('启动中', 'busy');
+        card('status', '状态', e.message ?? e.status);
+      }
+      break;
+    case 'assistant':
+      card('assistant', `第 ${e.step + 1} 步 · Copilot 回复`, e.text);
+      break;
+    case 'command':
+      card('command', `第 ${e.step + 1} 步 · 要执行的命令`, e.command);
+      break;
+    case 'blocked':
+      card('blocked', `第 ${e.step + 1} 步 · 已拦截`, `${e.rule}\n\n${e.command}`);
+      break;
+    case 'result': {
+      const head = e.ok
+        ? `第 ${e.step + 1} 步 · 执行成功（${e.elapsedMs}ms）`
+        : `第 ${e.step + 1} 步 · 执行失败（exit=${e.exitCode}，${e.errCount} 条错误）`;
+      card(e.ok ? 'result-ok' : 'result-err', head, e.output || '(无输出)');
+      break;
+    }
+    case 'answer':
+      card('answer', '最终结论', e.text);
+      setStatus('完成', 'ok');
+      break;
+    case 'error':
+      card('error', '出错了', e.message);
+      setStatus('出错', 'err');
+      break;
+    case 'done':
+      setStatus('完成', 'ok');
+      card('status', '回合结束', `共 ${e.steps + 1} 步，${e.sends} 次发送`);
+      setRunning(false);
+      break;
+  }
+}
+
+async function refreshEdge(): Promise<void> {
+  const st = await window.agent.edgeStatus();
+  if (!st.ready) {
+    subtitle.textContent = '浏览器未连接 —— 点上面「启动 / 连接浏览器」';
+    setStatus('未连接', 'idle');
+    return;
+  }
+  subtitle.textContent = st.signedIn ? `已连接（端口 ${st.port}）` : `已连接，但还没登录（端口 ${st.port}）`;
+  setStatus(st.signedIn ? '就绪' : '待登录', st.signedIn ? 'ok' : 'busy');
+}
+
+btnEdge.addEventListener('click', async () => {
+  btnEdge.disabled = true;
+  try {
+    const st = await window.agent.edgeStart();
+    if (!st.ok) {
+      card('error', '浏览器启动失败', st.error ?? '未知错误');
+      setStatus('连接失败', 'err');
+      return;
+    }
+    if (st.signedIn) {
+      card('status', '浏览器已就绪', `端口 ${st.port}，已登录`);
+      setStatus('就绪', 'ok');
+    } else {
+      card('status', '请登录', '浏览器已打开，请在窗口里登录 Microsoft 365（含 MFA），登录完再点「开始」。');
+      setStatus('待登录', 'busy');
+    }
+    await refreshEdge();
+  } finally {
+    btnEdge.disabled = false;
+  }
+});
+
+btnStart.addEventListener('click', async () => {
+  const task = taskEl.value.trim();
+  if (!task) {
+    taskEl.focus();
+    return;
+  }
+  clearLog();
+  setRunning(true);
+  setStatus('运行中', 'busy');
+  card('status', '任务', task);
+
+  const res = await window.agent.startAgent({
+    task,
+    policy: policyEl.value as 'readonly' | 'allow',
+    minIntervalMs: Math.max(3, Number(intervalEl.value) || 7) * 1000,
+  });
+  if (!res.ok) {
+    setStatus('失败', 'err');
+    setRunning(false);
+  }
+});
+
+btnStop.addEventListener('click', () => {
+  void window.agent.stopAgent();
+  setStatus('正在停止…', 'busy');
+});
+
+$('btn-data').addEventListener('click', () => void window.agent.openDataDir());
+
+window.agent.onAgentEvent(renderEvent);
+
+void (async () => {
+  const info = await window.agent.getInfo();
+  subtitle.textContent = `数据目录：${info.dataHome.dir}`;
+  await refreshEdge();
+})();

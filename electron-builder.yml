@@ -1,0 +1,29 @@
+appId: com.local.ms365desktopagent
+productName: MS365DesktopAgent
+copyright: personal PoC
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - out/**/*
+  - package.json
+
+# 只有一个可选原生模块时才需要；M1 还没有，先留注释
+# asarUnpack:
+#   - node_modules/koffi/**
+
+win:
+  target:
+    - target: portable
+      arch: [x64]
+    - target: zip
+      arch: [x64]
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
+portable:
+  artifactName: ${productName}-portable-${version}.${ext}
+
+compression: normal
+npmRebuild: false

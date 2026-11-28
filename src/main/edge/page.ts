@@ -1,0 +1,306 @@
+/**
+ * Copilot 页面适配层：写进去 / 发出去 / 读回来 / 拆命令。
+ * 所有选择器集中在 SELECTORS，改版只改这一处。
+ */
+import { clipboard } from 'electron';
+import { CdpClient, connectCdp, evaluate, sleep } from './cdp';
+
+export const SELECTORS = {
+  composer: `#m365-chat-editor-target-element`,
+  composerFallback: `document.querySelector('span[contenteditable="true"]')`,
+  sendButton: `[...document.querySelectorAll('button,[role="button"]')].find((b) => {
+    const t = ((b.getAttribute('aria-label') || '') + '|' + (b.innerText || '')).trim();
+    return /^(发送|Send|送信)\\|?/.test(t);
+  })`,
+  assistant: `[role="article"].fai-CopilotMessage`,
+  stopButton: `[aria-label*="停止"],[aria-label*="Stop"]`,
+};
+
+export const DEFAULT_PACING = {
+  minIntervalMs: 6000,
+  jitter: 0.35,
+  chunkMin: 8,
+  chunkMax: 18,
+  chunkDelayMin: 35,
+  chunkDelayMax: 80,
+  maxPerHour: 40,
+  longPauseEvery: 8,
+  longPauseMin: 45000,
+  longPauseMax: 90000,
+};
+
+export type Pacing = typeof DEFAULT_PACING;
+
+const rand = (min: number, max: number): number => min + Math.random() * (max - min);
+
+/** 零宽字符会让文本比较和 JSON 解析莫名其妙 */
+export function clean(text: string | null | undefined): string {
+  return (text ?? '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+}
+
+const LANGS = /^(powershell|pwsh|ps1|ps|bash|sh|shell|cmd|bat|console|terminal)$/i;
+
+export type Proposal =
+  | { kind: 'command'; lang: string | null; command: string }
+  | { kind: 'answer'; body: string }
+  | { kind: 'other'; body: string }
+  | { kind: 'none' };
+
+/**
+ * 从回复正文里抽命令。实测代码块不是 <pre><code>，innerText 形如：
+ *   "PowerShell\nGet-ChildItem ..."
+ */
+export function extractProposal(text: string): Proposal {
+  const raw = clean(text);
+  if (!raw) return { kind: 'none' };
+  if (/^ANSWER\s*[:：]/i.test(raw)) return { kind: 'answer', body: raw.replace(/^ANSWER\s*[:：]\s*/i, '') };
+
+  const lines = raw.split(/\r?\n/);
+  const idx = lines.findIndex((l) => LANGS.test(l.trim()));
+  if (idx >= 0) {
+    const body = lines.slice(idx + 1).join('\n').trim();
+    if (body) return { kind: 'command', lang: lines[idx].trim(), command: body };
+  }
+  if (/^(Get-|Set-|New-|Remove-|Start-|Stop-|Test-Path|Write-|Copy-|Move-|Add-|Invoke-|Select-|Where-|ForEach-|\$|cd |dir |ls )/m.test(raw)) {
+    return { kind: 'command', lang: null, command: raw };
+  }
+  return { kind: 'other', body: raw };
+}
+
+export class CopilotPage {
+  private lastSendAt = 0;
+  private sendLog: number[] = [];
+
+  private constructor(
+    private readonly client: CdpClient,
+    private readonly pacing: Pacing,
+  ) {}
+
+  static async attach(port: number, pacing: Partial<Pacing> = {}): Promise<CopilotPage> {
+    const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as Array<{
+      type: string;
+      url: string;
+      webSocketDebuggerUrl: string;
+    }>;
+    const page = targets.find((t) => t.type === 'page' && /(m365|copilot)\.cloud\.microsoft/.test(t.url));
+    if (!page) throw new Error('没有找到 Copilot 页面，请先在浏览器里打开并登录');
+    const client = await connectCdp(page.webSocketDebuggerUrl);
+    return new CopilotPage(client, { ...DEFAULT_PACING, ...pacing });
+  }
+
+  close(): void {
+    this.client.close();
+  }
+
+  /** 输入框可见 = 已登录且页面就绪 */
+  async ready(): Promise<boolean> {
+    return (await evaluate(
+      this.client,
+      `!!(document.querySelector('${SELECTORS.composer}') || ${SELECTORS.composerFallback})`,
+    )) as boolean;
+  }
+
+  async currentUrl(): Promise<string> {
+    return (await evaluate(this.client, 'location.href')) as string;
+  }
+
+  private get composerExpr(): string {
+    return `(document.querySelector('${SELECTORS.composer}') || ${SELECTORS.composerFallback})`;
+  }
+
+  private async centerOf(expression: string): Promise<{ x: number; y: number } | null> {
+    const raw = (await evaluate(
+      this.client,
+      `(() => { const el = (${expression}); if (!el) return null;
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) return null;
+        return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()`,
+    )) as string | null;
+    return raw ? (JSON.parse(raw) as { x: number; y: number }) : null;
+  }
+
+  private async clickAt(x: number, y: number): Promise<void> {
+    const base = { x, y, button: 'left', clickCount: 1 };
+    await this.client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await this.client.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...base });
+    await this.client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...base });
+  }
+
+  private enforceBudget(): void {
+    const now = Date.now();
+    const hour = 3_600_000;
+    while (this.sendLog.length && now - this.sendLog[0] > hour) this.sendLog.shift();
+    if (this.sendLog.length >= this.pacing.maxPerHour) {
+      const waitMin = Math.ceil((hour - (now - this.sendLog[0])) / 60000);
+      throw new Error(`已达每小时 ${this.pacing.maxPerHour} 次上限，请等约 ${waitMin} 分钟`);
+    }
+  }
+
+  /** 逐行输入（备选方案）：CDP 的 insertText 会吃掉换行，必须行间补 Shift+Enter */
+  private async typeText(text: string): Promise<void> {
+    const lines = text.split('\n');
+    for (let li = 0; li < lines.length; li++) {
+      const line = lines[li];
+      let i = 0;
+      while (i < line.length) {
+        const size = Math.round(rand(20, 40));
+        await this.client.send('Input.insertText', { text: line.slice(i, i + size) });
+        i += size;
+        if (i < line.length) await sleep(rand(120, 220));
+      }
+      if (li < lines.length - 1) {
+        const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 8 };
+        await this.client.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
+        await this.client.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+        await sleep(rand(60, 120));
+      }
+    }
+  }
+
+  /**
+   * 主方案：写系统剪贴板 + Ctrl+V。
+   * 为什么不用 insertText：分块插入时 Lexical 的异步状态更新会互相打架，
+   * 表现为「字符丢失 / 顺序错乱 / 行被吞」（实测把 3 行路径粘成了乱的）。
+   * 粘贴是一次原子操作，且保留换行。
+   */
+  private async pasteText(text: string): Promise<boolean> {
+    let previous = '';
+    try {
+      previous = await clipboard.readText();
+    } catch {
+      /* ignore */
+    }
+    await clipboard.writeText(text);
+    await evaluate(this.client, `${this.composerExpr}.focus()`);
+    await sleep(120);
+    const key = { key: 'v', code: 'KeyV', windowsVirtualKeyCode: 86, nativeVirtualKeyCode: 86, modifiers: 2 };
+    await this.client.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
+    await this.client.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+    await sleep(450);
+    const ok = await this.verify(text);
+    // 尽量把用户原来的剪贴板还回去
+    try {
+      if (previous && previous !== text && previous.length < 20000) await clipboard.writeText(previous);
+    } catch {
+      /* ignore */
+    }
+    return ok;
+  }
+
+  private normalize(text: string): string {
+    return clean(text).replace(/\s+/g, ' ').trim();
+  }
+
+  /** 校验输入框里的内容是否和预期一致（忽略空白差异） */
+  private async verify(expected: string): Promise<boolean> {
+    const actual = this.normalize((await evaluate(this.client, `${this.composerExpr}.innerText`)) as string);
+    const want = this.normalize(expected);
+    if (actual === want) return true;
+    // 编辑器对空行的处理可能不同，退一步比长度与首尾
+    return actual.length === want.length && actual.startsWith(want.slice(0, 20)) && actual.endsWith(want.slice(-20));
+  }
+
+  private async clearComposer(): Promise<void> {
+    await evaluate(
+      this.client,
+      `(() => { const el = ${this.composerExpr}; el.focus();
+        const sel = window.getSelection(); const r = document.createRange();
+        r.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(r); document.execCommand('delete'); })()`,
+    );
+    await sleep(120);
+  }
+
+  async send(text: string, override: Partial<Pacing> = {}): Promise<{ typed: string; usedButton: boolean }> {
+    const pacing = { ...this.pacing, ...override };
+    this.enforceBudget();
+
+    const interval = pacing.minIntervalMs * (1 + (Math.random() * 2 - 1) * pacing.jitter);
+    const wait = this.lastSendAt + interval - Date.now();
+    if (wait > 0) await sleep(wait);
+
+    await evaluate(this.client, `${this.composerExpr}.focus()`);
+    const rect = await this.centerOf(this.composerExpr);
+    if (rect) await this.clickAt(rect.x, rect.y);
+    await sleep(200);
+
+    await this.clearComposer();
+
+    // 方案 1：剪贴板粘贴（原子、保留换行）
+    let ok = await this.pasteText(text);
+
+    // 方案 2：粘贴失败就退回慢速逐行输入，并再校验一次
+    if (!ok) {
+      await this.clearComposer();
+      await this.typeText(text);
+      await sleep(300);
+      ok = await this.verify(text);
+    }
+
+    // 校验不过就不发，避免把坏内容送出去污染对话
+    if (!ok) {
+      const actual = clean((await evaluate(this.client, `${this.composerExpr}.innerText`)) as string);
+      throw new Error(
+        `输入框内容与预期不一致（编辑器吞字），已中止发送。\n预期 ${text.length} 字符，实际 ${actual.length} 字符。`,
+      );
+    }
+
+    const typed = clean((await evaluate(this.client, `${this.composerExpr}.innerText`)) as string);
+
+    const hasSend = (await evaluate(this.client, `!!(${SELECTORS.sendButton})`)) as boolean;
+    if (hasSend) {
+      const r = await this.centerOf(SELECTORS.sendButton);
+      if (r) await this.clickAt(r.x, r.y);
+    } else {
+      const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+      await this.client.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
+      await this.client.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+    }
+
+    this.lastSendAt = Date.now();
+    this.sendLog.push(this.lastSendAt);
+    return { typed, usedButton: hasSend };
+  }
+
+  private async readLastAssistant(): Promise<string> {
+    const raw = (await evaluate(
+      this.client,
+      `(() => {
+        const arts = [...document.querySelectorAll('${SELECTORS.assistant}')];
+        const last = arts[arts.length - 1];
+        if (!last) return '';
+        const content = last.querySelector('.fai-CopilotMessage__content');
+        return (content ? content.innerText : last.innerText) || '';
+      })()`,
+    )) as string;
+    return clean(raw);
+  }
+
+  /** 结束信号：停止按钮不可见 + 正文 2.5s 不变（loading 节点会常驻，不能用它） */
+  async waitReply({ timeoutMs = 90000, settleMs = 2500 } = {}): Promise<{ text: string; timedOut?: boolean }> {
+    const started = Date.now();
+    let lastText = '';
+    let lastChange = Date.now();
+    let polls = 0;
+
+    const stopVisible = `(() => { const el = document.querySelector('${SELECTORS.stopButton}');
+      if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; })()`;
+
+    while (Date.now() - started < timeoutMs) {
+      await sleep(700);
+      polls++;
+      const [text, stopping] = await Promise.all([
+        this.readLastAssistant(),
+        evaluate(this.client, stopVisible) as Promise<boolean>,
+      ]);
+
+      if (text !== lastText) {
+        lastText = text;
+        lastChange = Date.now();
+        continue;
+      }
+      if (lastText && !stopping && Date.now() - lastChange >= settleMs) return { text: lastText };
+      if (polls > 20 && !lastText) break;
+    }
+    return { text: lastText, timedOut: true };
+  }
+}

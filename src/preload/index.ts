@@ -1,0 +1,47 @@
+import { contextBridge, ipcRenderer } from 'electron';
+
+export interface AppInfo {
+  dataHome: { dir: string; source: string };
+  edgeProfile: string;
+  versions: Record<'app' | 'electron' | 'chrome' | 'node', string>;
+  locale: string;
+  platform: string;
+  portable: boolean;
+}
+
+export interface EdgeStatus {
+  launched: boolean;
+  ready: boolean;
+  signedIn?: boolean;
+  port?: number;
+  error?: string;
+}
+
+export type AgentEvent =
+  | { type: 'status'; status: string; message?: string }
+  | { type: 'assistant'; step: number; text: string }
+  | { type: 'command'; step: number; command: string }
+  | { type: 'blocked'; step: number; command: string; rule: string }
+  | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
+  | { type: 'answer'; text: string }
+  | { type: 'error'; message: string }
+  | { type: 'done'; steps: number; sends: number };
+
+const api = {
+  getInfo: (): Promise<AppInfo> => ipcRenderer.invoke('app:info'),
+  openDataDir: (): Promise<void> => ipcRenderer.invoke('app:open-data-dir'),
+  edgeStatus: (): Promise<EdgeStatus> => ipcRenderer.invoke('edge:status'),
+  edgeStart: (): Promise<EdgeStatus> => ipcRenderer.invoke('edge:start'),
+  startAgent: (payload: { task: string; policy: 'readonly' | 'allow'; minIntervalMs: number }) =>
+    ipcRenderer.invoke('agent:start', payload),
+  stopAgent: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('agent:stop'),
+  onAgentEvent: (cb: (e: AgentEvent) => void): (() => void) => {
+    const handler = (_evt: unknown, payload: AgentEvent): void => cb(payload);
+    ipcRenderer.on('agent:event', handler);
+    return () => ipcRenderer.removeListener('agent:event', handler);
+  },
+};
+
+contextBridge.exposeInMainWorld('agent', api);
+
+export type AgentApi = typeof api;

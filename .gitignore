@@ -1,0 +1,19 @@
+node_modules/
+dist/
+out/
+release/
+*.log
+docs/spike-log.md
+docs/dom-*.html
+.env
+.DS_Store
+Thumbs.db
+
+# 运行时产物 / 本地调试文件
+diag.txt
+diag-*.txt
+_paste-expected.txt
+_probe-note.txt
+.data/
+*.exe
+*.zip

@@ -1,0 +1,132 @@
+/**
+ * 回合循环：任务 → 出命令 → 本地执行 → 回传 → … → ANSWER
+ * 每一步都往外发事件，界面据此实时渲染。
+ */
+import { formatToolResult, runPowerShell } from './exec';
+import { checkCommand, PolicyName } from './policy';
+import { CopilotPage, extractProposal } from '../edge/page';
+
+export type AgentEvent =
+  | { type: 'status'; status: string; message?: string }
+  | { type: 'assistant'; step: number; text: string }
+  | { type: 'command'; step: number; command: string }
+  | { type: 'blocked'; step: number; command: string; rule: string }
+  | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
+  | { type: 'answer'; text: string }
+  | { type: 'error'; message: string }
+  | { type: 'done'; steps: number; sends: number };
+
+export interface RunOptions {
+  task: string;
+  policy: PolicyName;
+  minIntervalMs: number;
+  maxSteps: number;
+  timeoutMs: number;
+}
+
+export interface LoopContext {
+  emit(event: AgentEvent): void;
+  isStopped(): boolean;
+}
+
+const PREAMBLE = `接下来你当我的本地操作顾问。你没有直接访问我电脑的能力，但我会把你给的命令执行掉，并把结果贴回来。
+规则：
+1. 收到任务后，只输出一个 \`\`\`powershell 代码块（里面是要执行的命令），不要写解释。
+2. 我回复 "TOOL_RESULT:" 开头的内容，就是执行输出。
+3. 看到结果后：要么再给一段命令，要么用 "ANSWER:" 开头给最终结论。
+4. 命令输出越短越好：能用一个数字就别输出表格；必须列清单时加 | Select-Object -First 20。`;
+
+/** 截断保头保尾——合计行通常在末尾 */
+function clip(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const head = Math.floor(max * 0.62);
+  const tail = Math.floor(max * 0.3);
+  return `${text.slice(0, head)}\n…（中间省略 ${text.length - head - tail} 字符）…\n${text.slice(-tail)}`;
+}
+
+export async function runAgentTask(ctx: LoopContext, page: CopilotPage, opts: RunOptions): Promise<void> {
+  let sends = 0;
+  const exchange = async (text: string): Promise<string> => {
+    if (ctx.isStopped()) throw new Error('已手动停止');
+    await page.send(text, { minIntervalMs: opts.minIntervalMs });
+    sends++;
+    const { text: reply, timedOut } = await page.waitReply({ timeoutMs: 90000 });
+    if (timedOut && !reply) throw new Error('等待回复超时');
+    return reply;
+  };
+
+  ctx.emit({ type: 'status', status: 'running', message: '注入协议…' });
+  await exchange(PREAMBLE);
+
+  ctx.emit({ type: 'status', status: 'running', message: '发送任务…' });
+  let reply = await exchange(opts.task);
+
+  const seen = new Map<string, number>();
+  let repeats = 0;
+  let step = 0;
+
+  for (; step < opts.maxSteps; step++) {
+    if (ctx.isStopped()) {
+      ctx.emit({ type: 'status', status: 'stopped', message: '已手动停止' });
+      return;
+    }
+
+    const proposal = extractProposal(reply);
+    ctx.emit({ type: 'assistant', step, text: reply });
+
+    if (proposal.kind === 'answer') {
+      ctx.emit({ type: 'answer', text: proposal.body });
+      ctx.emit({ type: 'done', steps: step, sends });
+      return;
+    }
+
+    if (proposal.kind === 'command') {
+      const key = proposal.command.replace(/\s+/g, ' ').trim();
+      const prev = seen.get(key);
+      if (prev !== undefined) {
+        repeats++;
+        ctx.emit({ type: 'blocked', step, command: proposal.command, rule: `重复命令（第 ${repeats} 次）` });
+        if (repeats >= 2) {
+          ctx.emit({ type: 'error', message: '模型连续给出相同命令，已中止' });
+          return;
+        }
+        reply = await exchange(
+          'TOOL_RESULT: 这条命令和前面完全相同，已经执行过，输出就是上面那份。请不要重复同一条命令；要么换一种做法，要么直接用 "ANSWER:" 开头给结论。',
+        );
+        step--;
+        continue;
+      }
+      seen.set(key, step);
+
+      ctx.emit({ type: 'command', step, command: proposal.command });
+
+      const verdict = checkCommand(proposal.command, opts.policy);
+      if (!verdict.allowed) {
+        ctx.emit({ type: 'blocked', step, command: proposal.command, rule: verdict.rule ?? 'policy' });
+        reply = await exchange(
+          `TOOL_RESULT: 被本地只读策略拒绝（命中规则 ${verdict.rule}）。本次没有执行。请换一种只读做法，或直接给 ANSWER:。`,
+        );
+        continue;
+      }
+
+      const result = await runPowerShell(proposal.command, { timeoutMs: opts.timeoutMs });
+      ctx.emit({
+        type: 'result',
+        step,
+        ok: result.ok,
+        exitCode: result.exitCode,
+        errCount: result.errCount,
+        elapsedMs: result.elapsedMs,
+        output: result.output,
+      });
+
+      reply = await exchange(clip(formatToolResult(result), 3000));
+      continue;
+    }
+
+    ctx.emit({ type: 'error', message: `模型没有按约定输出命令：${reply.slice(0, 200)}` });
+    return;
+  }
+
+  ctx.emit({ type: 'error', message: `达到最大步数 ${opts.maxSteps}，任务未收敛` });
+}

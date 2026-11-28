@@ -1,0 +1,136 @@
+{
+  "typed": "你好，这是一条连通性测试，请只回复“OK”。​‌",
+  "sendButtonFound": true,
+  "buttons": [
+    {
+      "label": "应用等|",
+      "testid": "app-launcher-waffle-button"
+    },
+    {
+      "label": "任务|",
+      "testid": "tasks-launcher-button"
+    },
+    {
+      "label": "折叠边栏|",
+      "testid": "nav-toggle-button"
+    },
+    {
+      "label": "智能体|智能体",
+      "testid": null
+    },
+    {
+      "label": "|聊天",
+      "testid": null
+    },
+    {
+      "label": "更多|",
+      "testid": null
+    },
+    {
+      "label": "文 轴, 工作帐户|",
+      "testid": null
+    },
+    {
+      "label": "|",
+      "testid": null
+    },
+    {
+      "label": "information|",
+      "testid": null
+    },
+    {
+      "label": "设置及其他|",
+      "testid": null
+    },
+    {
+      "label": "自动，模型选择器|自动",
+      "testid": null
+    },
+    {
+      "label": "商业数据保护徽章。|",
+      "testid": null
+    },
+    {
+      "label": "临时聊天|",
+      "testid": null
+    },
+    {
+      "label": "设置及其他|",
+      "testid": null
+    },
+    {
+      "label": "添加和管理来源|",
+      "testid": "PlusMenuButton"
+    },
+    {
+      "label": "开始听写|",
+      "testid": null
+    },
+    {
+      "label": "发送|",
+      "testid": null
+    },
+    {
+      "label": "|文件文件",
+      "testid": "peek-pivot-files"
+    }
+  ],
+  "snapshot": {
+    "len": 213,
+    "composing": false,
+    "articles": 2,
+    "lists": 0,
+    "tail": "跳转到主要内容\n新建聊天\n搜索\n库\n智能体\n笔记本\n聊天\n连通性测试请求\n按 Tab 键可访问“更多选项”按钮。\ncopilot 聊天有什么样的上限？按账号分的吗？\n按 Tab 键可访问“更多选项”按钮。\n工作\n轴\nCopilot 对话助手（基本版）\n自动\nYou said:\n你好，这是一条连通性测试，请只回复“OK”。\n\nCopilot said:\n\nOK\n\n\n\n\n向 Copilot 发送消息\nAI 生成的内容可能不正确"
+  },
+  "detail": {
+    "articles": [
+      {
+        "cls": "fai-UserMessage rapge5l fai-BebopUserMessage ___1rqz9z4 f19n0e5 fjuset5 fv22i1g f1kijzfu fkmyikg fdm",
+        "text": "You said:\n你好，这是一条连通性测试，请只回复“OK”。\n"
+      },
+      {
+        "cls": "fai-CopilotMessage r1f6yzd6 ___1fjo9g7 f1g2tzg5 fgct6un fy77jfu f2c7lf3",
+        "text": "Copilot said:\n\nOK"
+      }
+    ],
+    "messageLike": [
+      {
+        "tag": "DIV",
+        "cls": "fai-CopilotMessage__name r1nnhzw6",
+        "testid": null,
+        "text": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "fai-CopilotMessage__disclaimer r1a5ho4p",
+        "testid": null,
+        "text": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "fai-CopilotMessage__content r1izxv8h ___7qar2c0 fcthzvy",
+        "testid": null,
+        "text": "OK"
+      },
+      {
+        "tag": "DIV",
+        "cls": "___1cqod5e f122n59 f22iagw fni485r f1g9kety fsnqrgy fylz90v f336tjw fly5x3f",
+        "testid": "chat-response-message",
+        "text": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "",
+        "testid": "loading-message",
+        "text": "OK"
+      },
+      {
+        "tag": "DIV",
+        "cls": "fai-CopilotMessage__actions rmlvq19 ___7qar2c0 fcthzvy",
+        "testid": null,
+        "text": ""
+      }
+    ],
+    "bodyText": "跳转到主要内容\n新建聊天\n搜索\n库\n智能体\n笔记本\n聊天\n连通性测试请求\n按 Tab 键可访问“更多选项”按钮。\ncopilot 聊天有什么样的上限？按账号分的吗？\n按 Tab 键可访问“更多选项”按钮。\n工作\n轴\nCopilot 对话助手（基本版）\n自动\nYou said:\n你好，这是一条连通性测试，请只回复“OK”。\n\nCopilot said:\n\nOK\n\n\n\n\n向 Copilot 发送消息\nAI 生成的内容可能不正确"
+  }
+}
