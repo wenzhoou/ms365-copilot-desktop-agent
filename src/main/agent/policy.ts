@@ -95,7 +95,7 @@ export function decide(
   if (unknown) {
     const why = analysis.outside.length
       ? `工作区外路径 ${analysis.outside.length} 处`
-      : '含环境变量路径，无法确认是否在区内';
+      : '命令里有静态算不出的路径（$env: / Split-Path / $HOME 等），无法确认是否在区内';
     return { action: 'ask', risk, rule, reason: why };
   }
   if (risk === 'danger') {
