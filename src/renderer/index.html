@@ -7,6 +7,11 @@
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
+    <div id="boot" class="boot">
+      <div class="boot-logo">M365</div>
+      <div class="boot-text">正在启动…</div>
+    </div>
+
     <div class="app">
       <aside class="sidebar">
         <div class="brand">
@@ -18,34 +23,15 @@
           <div class="side-label">工作目录</div>
           <div class="ws-row">
             <code id="ws-path" class="ws-path" title="—">—</code>
-            <button id="btn-ws" class="btn tiny">更改</button>
+            <button id="btn-ws" class="btn tiny icon-only" title="更改工作目录"></button>
           </div>
         </div>
 
         <div class="side-group">
-          <div class="side-label">运行设置</div>
-          <label class="field">
-            策略
-            <select id="policy">
-              <option value="workspace" selected>工作区内可写</option>
-              <option value="readonly">只读（拒一切写入）</option>
-              <option value="allow">完全放开</option>
-            </select>
-          </label>
-          <label class="field">
-            最小间隔
-            <span class="inline">
-              <input id="interval" type="number" min="3" max="60" step="1" value="7" />
-              <span class="unit">秒</span>
-            </span>
-          </label>
-        </div>
-
-        <div class="side-group">
           <div class="side-label">浏览器</div>
-          <button id="btn-edge" class="btn wide">启动 / 连接浏览器</button>
-          <button id="btn-snap" class="btn wide ghost" title="应用占左半边，Copilot 占右半边并置前">并排贴靠</button>
-          <button id="btn-toggle-edge" class="btn wide ghost">收起 Copilot</button>
+          <button id="btn-edge" class="btn wide"></button>
+          <button id="btn-snap" class="btn wide ghost" title="应用占左半边，Copilot 占右半边并置前"></button>
+          <button id="btn-toggle-edge" class="btn wide ghost"></button>
         </div>
 
         <div class="side-group">
@@ -56,50 +42,61 @@
         <div class="side-group">
           <div class="side-label">插件</div>
           <div id="plugin-list" class="plugin-list"></div>
-          <button id="btn-plugin-dir" class="btn tiny ghost">打开插件目录</button>
+          <button id="btn-plugin-dir" class="btn tiny ghost"></button>
         </div>
 
         <div class="side-foot">
-          <button id="btn-data" class="btn tiny ghost">数据目录</button>
+          <button id="btn-data" class="btn tiny ghost"></button>
           <p class="side-hint">首次使用需在浏览器里登录 Microsoft 365；登录态存在独立 profile 里。</p>
         </div>
       </aside>
 
-      <main class="main">
+      <main class="main tab-chat">
         <header class="topbar">
-          <div class="topbar-text">
-            <h1>工作台</h1>
-            <p id="subtitle" class="subtitle">尚未连接浏览器</p>
+          <div class="tabs">
+            <button id="tab-chat" class="tab active"></button>
+            <button id="tab-trace" class="tab"></button>
+            <button id="tab-history" class="tab"></button>
           </div>
           <div class="topbar-actions">
             <span id="session-badge" class="badge">新会话</span>
-            <button id="btn-new-session" class="btn tiny">开始新会话</button>
-            <button id="btn-trace" class="btn tiny ghost" title="显示 / 隐藏本轮的执行细节">轨迹</button>
+            <button id="btn-new-session" class="btn tiny"></button>
             <div id="status" class="pill idle">空闲</div>
           </div>
         </header>
 
-        <div class="panes">
+        <div class="body">
           <section id="log" class="stream chat"></section>
-          <section class="right-pane">
-            <div class="tabs">
-              <button id="tab-trace" class="tab active">轨迹</button>
-              <button id="tab-history" class="tab">历史</button>
-            </div>
-            <section id="trace" class="stream trace"></section>
-            <section id="history" class="stream history"></section>
-          </section>
+          <section id="trace" class="stream trace"></section>
+          <section id="history" class="stream history"></section>
         </div>
 
         <section class="composer">
           <textarea
             id="task"
             rows="2"
-            placeholder="给 Copilot 一个任务，例如：统计这个目录下所有 .mjs 文件一共多少行"
+            placeholder="给 Copilot 一个任务，Enter 发送，Shift+Enter 换行"
           ></textarea>
-          <div class="composer-actions">
-            <button id="btn-start" class="btn primary">开始</button>
-            <button id="btn-stop" class="btn danger" disabled>停止</button>
+          <div class="composer-row">
+            <div class="composer-left">
+              <label class="mini-field">
+                策略
+                <select id="policy">
+                  <option value="workspace" selected>工作区内可写</option>
+                  <option value="readonly">只读</option>
+                  <option value="allow">完全放开</option>
+                </select>
+              </label>
+              <label class="mini-field">
+                间隔
+                <input id="interval" type="number" min="3" max="60" step="1" value="7" />
+                秒
+              </label>
+            </div>
+            <div class="composer-right">
+              <button id="btn-start" class="btn primary"></button>
+              <button id="btn-stop" class="btn danger" disabled></button>
+            </div>
           </div>
         </section>
       </main>

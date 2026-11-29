@@ -191,11 +191,19 @@ describe('seedExamples', () => {
     expect(byName['step-summary'].status).toBe('active');
     expect(byName['docker-rules'].status).toBe('active');
 
-    // step-summary 订阅了 result 事件 → 应该发一张卡片出来
-    host.dispatch({ type: 'result', step: 0, ok: true, elapsedMs: 12, output: 'a\nb\nc\nd' });
-    const card = cards.find((c) => c.kind === 'step-summary');
+    // step-summary 在任务结束时结算：跑一遍事件流，最后应该有一张 run-summary
+    host.dispatch({ type: 'status', status: 'running', message: '发送任务…' });
+    host.dispatch({ type: 'assistant', step: 0, text: 'x'.repeat(100) });
+    host.dispatch({ type: 'command', step: 0, command: 'Get-ChildItem .' });
+    host.dispatch({ type: 'result', step: 0, ok: true, exitCode: 0, errCount: 0, elapsedMs: 12, output: 'y'.repeat(200) });
+    host.dispatch({ type: 'done', steps: 1, sends: 2 });
+
+    const card = cards.find((c) => c.kind === 'run-summary');
     expect(card).toBeTruthy();
-    expect(card.payload.head.split('\n')).toHaveLength(3);
+    expect(card.payload.turns).toBe(1);
+    expect(card.payload.tools).toBe(1);
+    expect(card.payload.seconds).toBeGreaterThanOrEqual(0);
+    expect(card.payload.tokens).toBeGreaterThan(0);
 
     await host.disposeAll();
   });

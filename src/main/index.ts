@@ -105,8 +105,48 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 function bootstrap(): void {
+  /**
+   * 启动屏：便携版要先解压到临时目录，Electron 起来要一两秒，
+   * 这段时间不显示任何东西会让人以为没启动。这里先弹一个极小的无边框窗口，
+   * 主窗口 ready-to-show 后再关掉它。
+   */
+  const createSplash = (): BrowserWindow => {
+    const splash = new BrowserWindow({
+      width: 320,
+      height: 180,
+      frame: false,
+      resizable: false,
+      movable: true,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      backgroundColor: '#151517',
+      webPreferences: { sandbox: true },
+    });
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+      html,body{margin:0;height:100%;background:#151517;color:#d3d3d6;
+        font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+        display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+      .logo{width:52px;height:52px;border-radius:12px;background:#f9fafb;color:#101011;
+        display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;
+        animation:pulse 1.4s ease-in-out infinite}
+      .txt{font-size:12.5px;color:#81858c}
+      @keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+    </style></head><body><div class="logo">M365</div><div class="txt">正在启动…</div></body></html>`;
+    void splash.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    return splash;
+  };
+
+  let splash: BrowserWindow | null = null;
+
   const createWindow = (): void => {
     logToFile('createWindow 开始');
+    try {
+      splash = createSplash();
+    } catch (err) {
+      logToFile(`启动屏创建失败: ${(err as Error).message}`);
+      splash = null;
+    }
+
     mainWindow = new BrowserWindow({
       width: 1100,
       height: 760,
@@ -153,12 +193,29 @@ function bootstrap(): void {
       void mainWindow.loadFile(file);
     }
 
+    // 主窗口一能画出来就收启动屏
+    mainWindow.once('ready-to-show', () => {
+      logToFile('ready-to-show');
+      try {
+        splash?.close();
+      } catch {
+        /* ignore */
+      }
+      splash = null;
+    });
+
     // 万一 ready-to-show 不触发，也保证窗口能看见
     setTimeout(() => {
       if (mainWindow && !mainWindow.isVisible()) {
         logToFile('超时兜底：强制显示窗口');
         mainWindow.show();
       }
+      try {
+        splash?.close();
+      } catch {
+        /* ignore */
+      }
+      splash = null;
     }, 2000);
   };
 

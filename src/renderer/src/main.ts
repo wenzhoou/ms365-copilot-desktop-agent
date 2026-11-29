@@ -51,9 +51,22 @@ const logEl = $('log');
 const traceEl = $('trace');
 const historyEl = $('history');
 const sessionListEl = $('session-list');
+const tabChat = $<HTMLButtonElement>('tab-chat');
 const tabTrace = $<HTMLButtonElement>('tab-trace');
 const tabHistory = $<HTMLButtonElement>('tab-history');
-const rightPane = document.querySelector('.right-pane') as HTMLElement;
+const mainEl = document.querySelector('.main') as HTMLElement;
+
+/** 主区三个 tab 共用同一块地方，切 tab 只改 .main 上的类 */
+type Tab = 'chat' | 'trace' | 'history';
+
+function showTab(which: Tab): void {
+  mainEl.classList.remove('tab-chat', 'tab-trace', 'tab-history');
+  mainEl.classList.add(`tab-${which}`);
+  tabChat.classList.toggle('active', which === 'chat');
+  tabTrace.classList.toggle('active', which === 'trace');
+  tabHistory.classList.toggle('active', which === 'history');
+  if (which === 'history') renderHistory();
+}
 const taskEl = $<HTMLTextAreaElement>('task');
 const policyEl = $<HTMLSelectElement>('policy');
 const intervalEl = $<HTMLInputElement>('interval');
@@ -70,9 +83,47 @@ const pluginListEl = $('plugin-list');
 const btnPluginDir = $<HTMLButtonElement>('btn-plugin-dir');
 const sessionBadge = $('session-badge');
 const btnNewSession = $<HTMLButtonElement>('btn-new-session');
-const btnTrace = $<HTMLButtonElement>('btn-trace');
 /** 插件名 → 是否显示它的卡片（默认显示） */
 let cardPrefs: Record<string, boolean> = {};
+
+// ---------------------------------------------------------------- 图标
+// 通用线性图标，stroke 用 currentColor。够看就行，不在图标上花时间。
+const ICONS: Record<string, string> = {
+  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|M3 12h18|M12 3c2.6 2.8 2.6 15.2 0 18',
+  columns: 'M4 5h16v14H4z|M12 5v14',
+  collapse: 'M6 9l6 6 6-6',
+  expand: 'M6 15l6-6 6 6',
+  plus: 'M12 5v14|M5 12h14',
+  play: 'M8 5l11 7-11 7z',
+  stop: 'M6 6h12v12H6z',
+  plug: 'M10 3h4v3a2 2 0 1 0 0 4h3v4h-3a2 2 0 1 0-4 0H7v-4h3a2 2 0 1 0 0-4z',
+  chat: 'M4 5h16v10H9l-5 4z',
+  list: 'M8 6h12|M8 12h12|M8 18h12|M4 6h1|M4 12h1|M4 18h1',
+  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|M12 8v4l3 2',
+};
+
+function icon(name: string): SVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'ico');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of (ICONS[name] ?? '').split('|').filter(Boolean)) {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
+  }
+  return svg;
+}
+
+function setButton(el: HTMLButtonElement, iconName: string, label: string): void {
+  el.replaceChildren(icon(iconName));
+  if (label) {
+    const span = document.createElement('span');
+    span.textContent = label;
+    el.appendChild(span);
+  }
+}
 
 let running = false;
 let stopping = false;
@@ -329,7 +380,7 @@ btnEdge.addEventListener('click', async () => {
 });
 
 function syncToggleLabel(): void {
-  btnToggle.textContent = edgeHidden ? '显示 Copilot' : '收起 Copilot';
+  setButton(btnToggle, edgeHidden ? 'expand' : 'collapse', edgeHidden ? '显示 Copilot' : '收起 Copilot');
 }
 
 async function runWindowAction(action: 'snap' | 'hide' | 'show'): Promise<void> {
@@ -394,6 +445,30 @@ btnStop.addEventListener('click', () => {
 });
 
 $('btn-data').addEventListener('click', () => void window.agent.openDataDir());
+
+// Enter 发送、Shift+Enter 换行；输入法组词中不拦截
+taskEl.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Enter' || ev.shiftKey) return;
+  if (ev.isComposing || ev.keyCode === 229) return;
+  ev.preventDefault();
+  btnStart.click();
+});
+
+/** 一次性把图标和文案装到按钮上（HTML 里只留空按钮） */
+function initLabels(): void {
+  setButton(btnWs, 'folder', '');
+  setButton(btnEdge, 'globe', '启动 / 连接浏览器');
+  setButton(btnSnap, 'columns', '并排贴靠');
+  setButton(btnNewSession, 'plus', '新会话');
+  setButton(tabChat, 'chat', '当前会话');
+  setButton(tabTrace, 'list', '轨迹');
+  setButton(tabHistory, 'clock', '历史');
+  setButton(btnStart, 'play', '开始');
+  setButton(btnStop, 'stop', '停止');
+  setButton(btnPluginDir, 'plug', '打开插件目录');
+  setButton($<HTMLButtonElement>('btn-data'), 'folder', '数据目录');
+  syncToggleLabel();
+}
 
 btnWs.addEventListener('click', async () => {
   const res = await window.agent.chooseWorkspace();
@@ -502,12 +577,6 @@ async function refreshSession(): Promise<void> {
 
 let traceVisible = true;
 
-btnTrace.addEventListener('click', () => {
-  traceVisible = !traceVisible;
-  document.body.classList.toggle('hide-trace', !traceVisible);
-  btnTrace.classList.toggle('active', traceVisible);
-});
-
 btnNewSession.addEventListener('click', async () => {
   btnNewSession.disabled = true;
   try {
@@ -522,7 +591,7 @@ btnNewSession.addEventListener('click', async () => {
     sessions = await window.agent.sessionsList();
     renderSessions();
     renderHistory();
-    showTab('trace');
+    showTab('chat');
     card('status', '新会话', '上一条会话已经收进左侧列表；下个任务会重新注入操作规则。');
     await refreshSession();
   } finally {
@@ -619,18 +688,9 @@ function renderHistory(): void {
   historyEl.scrollTop = historyEl.scrollHeight;
 }
 
-function showTab(which: 'trace' | 'history'): void {
-  const hist = which === 'history';
-  tabTrace.classList.toggle('active', !hist);
-  tabHistory.classList.toggle('active', hist);
-  rightPane.classList.toggle('show-history', hist);
-}
-
+tabChat.addEventListener('click', () => showTab('chat'));
 tabTrace.addEventListener('click', () => showTab('trace'));
-tabHistory.addEventListener('click', () => {
-  showTab('history');
-  renderHistory();
-});
+tabHistory.addEventListener('click', () => showTab('history'));
 
 window.agent.onSessionUpdated(({ session, sessions: all }) => {
   sessions = all;
@@ -647,28 +707,35 @@ window.agent.onApproval(renderApproval);
 btnPluginDir.addEventListener('click', () => void window.agent.pluginOpenDir());
 
 void (async () => {
-  const info = await window.agent.getInfo();
-  wsPath.textContent = info.workspace;
-  wsPath.title = info.workspace;
-  subtitle.textContent = `数据目录：${info.dataHome.dir}`;
-  await refreshEdge();
-  cardPrefs = await window.agent.pluginCardPrefs();
-  await refreshPlugins();
-  await loadPluginCards();
-  sessions = await window.agent.sessionsList();
-  const current = await window.agent.sessionsCurrent();
-  currentSessionId = current.id;
-  renderSessions();
-  renderHistory();
-  await refreshSession();
-  // 浏览器已在跑的话，顺手读一下它的窗口状态，把「收起/显示」按钮文案对齐
+  initLabels();
+  showTab('chat');
   try {
-    const w = await window.agent.edgeWindow('status');
-    if (w.ok) {
-      edgeHidden = Boolean(w.minimized);
-      syncToggleLabel();
+    const info = await window.agent.getInfo();
+    wsPath.textContent = info.workspace;
+    wsPath.title = info.workspace;
+    subtitle.textContent = `数据目录：${info.dataHome.dir}`;
+    await refreshEdge();
+    cardPrefs = await window.agent.pluginCardPrefs();
+    await refreshPlugins();
+    await loadPluginCards();
+    sessions = await window.agent.sessionsList();
+    const current = await window.agent.sessionsCurrent();
+    currentSessionId = current.id;
+    renderSessions();
+    renderHistory();
+    await refreshSession();
+    // 浏览器已在跑的话，顺手读一下它的窗口状态，把「收起/显示」按钮文案对齐
+    try {
+      const w = await window.agent.edgeWindow('status');
+      if (w.ok) {
+        edgeHidden = Boolean(w.minimized);
+        syncToggleLabel();
+      }
+    } catch {
+      /* ignore */
     }
-  } catch {
-    /* ignore */
+  } finally {
+    // 启动屏收掉：无论初始化成功失败，都别让它一直挡着
+    document.getElementById('boot')?.remove();
   }
 })();
