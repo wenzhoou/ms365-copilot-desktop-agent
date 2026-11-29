@@ -87,19 +87,21 @@ Agent 有一个明确的活动边界：所有命令都以**工作目录**为 `cw
 - **长结果落盘**：超过 1500 字符写 `工作区\.agent-results\tool-N.txt`（UTF-8 带 BOM），只回贴预览 + 路径
 - **窗口控制**：并排贴靠（含激活到最前）、收起 / 显示，CDP 优先、Win32 兜底
 - 卡片式工作台 UI（暗色，对齐 DeepSeek Harness 设计令牌）+ 启动日志 + 异常弹框
+- **插件系统**：`plugins\<name>\plugin.json` + `main.cjs`（可加规则 / 卡片 / IPC），渲染层可再挂一个单文件 `renderer.mjs`
+- **会话**：一次 Copilot 对话 = 一个会话，任务与结论落盘 `sessions.json`；主区三个 tab（当前会话 / 轨迹 / 历史），重启后恢复上次对话与全部历史
 - 节流：最小间隔 + 抖动、周期性长休、滚动小时上限
-- 打包：`portable.exe` 与免安装 `zip`；57 个单元测试
+- 打包：`portable.exe` 与免安装 `zip`；80 个单元测试
 
 ## 快速开始
 
 ### 用打包版
 
-最新版 **v0.4.6**。从 Releases 下载 `MS365DesktopAgent-0.4.6-x64.zip`，解压后双击 `MS365DesktopAgent.exe`（未签名，SmartScreen 需点「更多信息 → 仍要运行」）。
+最新版 **v0.7.3**。从 Releases 下载 `MS365DesktopAgent-0.7.3-x64.zip`，解压后双击 `MS365DesktopAgent.exe`（未签名，SmartScreen 需点「更多信息 → 仍要运行」）。
 
 | 文件 | 大小 | SHA256 |
 |---|---|---|
-| `MS365DesktopAgent-0.4.6-x64.zip` | 146.4 MB | `aad07508…e3d8bf` |
-| `MS365DesktopAgent-portable-0.4.6.exe` | 105.5 MB | `85a17f24…3b6df9` |
+| `MS365DesktopAgent-0.7.3-x64.zip` | 146.4 MB | `b5650259…f62a29f8` |
+| `MS365DesktopAgent-portable-0.7.3.exe` | 105.5 MB | `8d5910b6…7a0d79a` |
 
 1. 点 **启动 / 连接浏览器**，在弹出的 Edge 里登录 Microsoft 365（含 MFA）
 2. 状态变「就绪」后，输入任务 → **开始**
