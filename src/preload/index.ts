@@ -63,6 +63,21 @@ export interface EdgeWindowInfo {
 
 export type EdgeWindowAction = 'snap' | 'hide' | 'show' | 'restore' | 'status';
 
+export interface SessionTask {
+  task: string;
+  answer?: string;
+  at: string;
+}
+
+export interface Session {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  url?: string;
+  tasks: SessionTask[];
+}
+
 const api = {
   getInfo: (): Promise<AppInfo> => ipcRenderer.invoke('app:info'),
   openDataDir: (): Promise<void> => ipcRenderer.invoke('app:open-data-dir'),
@@ -80,9 +95,17 @@ const api = {
   pluginCardPrefs: (): Promise<Record<string, boolean>> => ipcRenderer.invoke('plugins:card-prefs'),
   pluginSetCard: (name: string, enabled: boolean): Promise<{ ok: boolean }> =>
     ipcRenderer.invoke('plugins:set-card', { name, enabled }),
-  newSession: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('session:new'),
+  newSession: (): Promise<{ ok: boolean; error?: string; session?: Session }> => ipcRenderer.invoke('session:new'),
   sessionStatus: (): Promise<{ protocolInjected: boolean; running: boolean }> =>
     ipcRenderer.invoke('session:status'),
+  sessionsList: (): Promise<Session[]> => ipcRenderer.invoke('sessions:list'),
+  sessionsCurrent: (): Promise<Session> => ipcRenderer.invoke('sessions:current'),
+  sessionsGet: (id: string): Promise<Session | null> => ipcRenderer.invoke('sessions:get', id),
+  onSessionUpdated: (cb: (payload: { session: Session; sessions: Session[] }) => void): (() => void) => {
+    const handler = (_evt: unknown, payload: { session: Session; sessions: Session[] }): void => cb(payload);
+    ipcRenderer.on('session:updated', handler);
+    return () => ipcRenderer.removeListener('session:updated', handler);
+  },
   startAgent: (payload: { task: string; policy: 'readonly' | 'workspace' | 'allow'; minIntervalMs: number }) =>
     ipcRenderer.invoke('agent:start', payload),
   stopAgent: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('agent:stop'),

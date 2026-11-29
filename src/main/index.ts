@@ -7,6 +7,7 @@ import { controlEdgeWindow, Place, WindowAction } from './edge/window';
 import { controlWindowViaCdp } from './edge/wincontrol';
 import { PluginHost, PluginInfo } from './plugins/host';
 import { seedExamples } from './plugins/examples';
+import { Session, SessionStore } from './sessions';
 import { CopilotPage } from './edge/page';
 import { AgentEvent, runAgentTask } from './agent/loop';
 import { PolicyName } from './agent/policy';
@@ -68,6 +69,14 @@ try {
 }
 
 const profileDir = edgeProfileDir(dataHome);
+
+/** 会话库：一次 Copilot 对话 = 一个 Session，落到 sessions.json */
+const sessionStore = new SessionStore(path.join(dataHome.dir, 'sessions.json'));
+
+function sendSessionUpdate(session: Session | null): void {
+  if (!session) return;
+  mainWindow?.webContents.send('session:updated', { session, sessions: sessionStore.list() });
+}
 
 let workspaceRoot: string;
 try {
@@ -185,6 +194,8 @@ function bootstrap(): void {
 const emit = (event: AgentEvent): void => {
   lastEvent = event;
   mainWindow?.webContents.send('agent:event', event);
+  // 结论落进会话库，侧栏标题/历史都靠它
+  if (event.type === 'answer') sendSessionUpdate(sessionStore.setAnswer(event.text));
   try {
     pluginHost?.dispatch(event);
   } catch (err) {
@@ -300,6 +311,10 @@ function registerIpc(): void {
   });
 
   // ---------------------------------------------------------------- 会话
+  ipcMain.handle('sessions:list', () => sessionStore.list());
+  ipcMain.handle('sessions:current', () => sessionStore.current());
+  ipcMain.handle('sessions:get', (_evt, id: string) => sessionStore.get(id) ?? null);
+
   ipcMain.handle('session:new', async () => {
     if (running) return { ok: false, error: '任务正在跑，先停止再开新会话' };
     const port = readPort(profileDir);
@@ -312,8 +327,10 @@ function registerIpc(): void {
         fresh.close();
       }
       protocolInjected = false;
-      logToFile('已开新会话（页面导航到 /chat）');
-      return { ok: true };
+      const session = sessionStore.startNew();
+      logToFile(`已开新会话 ${session.id}（页面导航到 /chat）`);
+      sendSessionUpdate(session);
+      return { ok: true, session };
     } catch (err) {
       logToFile(`session:new 失败: ${(err as Error).message}`);
       return { ok: false, error: (err as Error).message };
@@ -410,6 +427,9 @@ function registerIpc(): void {
     if (running) return { ok: false, error: '已有任务在跑' };
     running = true;
     stopped = false;
+
+    // 任务一开始就记账：即使后面失败/停止，这次请求也留在会话里
+    sendSessionUpdate(sessionStore.addTask(payload.task));
 
     // 任务描述里就点名了工作区外的路径 → 先提示一次（真正写的时候还会再问）
     try {

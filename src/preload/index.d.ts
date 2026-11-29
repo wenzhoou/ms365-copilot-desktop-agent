@@ -43,6 +43,21 @@ export interface EdgeWindowInfo {
   error?: string;
 }
 
+export interface SessionTask {
+  task: string;
+  answer?: string;
+  at: string;
+}
+
+export interface Session {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  url?: string;
+  tasks: SessionTask[];
+}
+
 export interface AgentApi {
   getInfo(): Promise<{
     dataHome: { dir: string; source: string };
@@ -65,8 +80,12 @@ export interface AgentApi {
   pluginRenderers(): Promise<Record<string, string>>;
   pluginCardPrefs(): Promise<Record<string, boolean>>;
   pluginSetCard(name: string, enabled: boolean): Promise<{ ok: boolean }>;
-  newSession(): Promise<{ ok: boolean; error?: string }>;
+  newSession(): Promise<{ ok: boolean; error?: string; session?: Session }>;
   sessionStatus(): Promise<{ protocolInjected: boolean; running: boolean }>;
+  sessionsList(): Promise<Session[]>;
+  sessionsCurrent(): Promise<Session>;
+  sessionsGet(id: string): Promise<Session | null>;
+  onSessionUpdated(cb: (payload: { session: Session; sessions: Session[] }) => void): () => void;
   startAgent(payload: { task: string; policy: 'readonly' | 'workspace' | 'allow'; minIntervalMs: number }): Promise<{ ok: boolean; error?: string }>;
   stopAgent(): Promise<{ ok: boolean }>;
   decide(id: string, decision: 'once' | 'session' | 'deny'): Promise<{ ok: boolean }>;

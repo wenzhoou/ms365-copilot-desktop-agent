@@ -113,28 +113,167 @@ body {
   min-width: 0;
 }
 
-/* 双栏：左边只放任务与结论，右边放执行轨迹 */
+/* 双栏：左边只放任务与结论，右边放执行轨迹 / 历史 */
 .panes {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
   min-height: 0;
 }
 
-.panes > .stream.trace {
+.right-pane {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
   border-left: 1px solid var(--border1);
   background: rgb(18, 18, 20);
 }
 
-.panes > .stream.trace > * {
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 8px 12px 0;
+}
+
+.tab {
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: transparent;
+  color: var(--caption);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--text2);
+}
+
+.tab.active {
+  background: var(--layer1);
+  border-color: var(--border1);
+  color: var(--text);
+}
+
+.right-pane .stream.trace,
+.right-pane .stream.history {
+  padding: 10px 12px;
+  border-top: 1px solid var(--border1);
+}
+
+.right-pane .stream > * {
   max-width: none;
+}
+
+.right-pane:not(.show-history) .stream.history {
+  display: none;
+}
+
+.right-pane.show-history .stream.trace {
+  display: none;
 }
 
 body.hide-trace .panes {
   grid-template-columns: minmax(0, 1fr);
 }
 
-body.hide-trace .panes > .stream.trace {
+body.hide-trace .right-pane {
   display: none;
+}
+
+/* 一轮 = 任务 + 结论 */
+.turn {
+  display: block;
+}
+
+.turn + .turn {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border1);
+}
+
+.card.task {
+  background: var(--layer2);
+  border-color: var(--border2);
+}
+
+/* 历史 tab */
+.history-head {
+  margin-bottom: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--caption);
+}
+
+.history-item {
+  margin-bottom: 10px;
+  padding: 9px 11px;
+  border-radius: var(--r-sm);
+  background: var(--card);
+  border: 1px solid var(--border1);
+}
+
+.history-task {
+  margin-bottom: 5px;
+  font-size: 12.5px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+/* 侧栏会话列表 */
+.session-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.session-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 7px;
+  border-radius: var(--r-xs);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text2);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.session-row:hover {
+  background: var(--layer2);
+}
+
+.session-row.current {
+  border-color: rgba(86, 134, 254, 0.34);
+  background: rgba(86, 134, 254, 0.08);
+  color: var(--text);
+}
+
+.session-row.viewing {
+  border-color: var(--border3);
+  background: var(--layer2);
+}
+
+.session-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-meta {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  color: var(--caption);
 }
 
 .topbar-actions {

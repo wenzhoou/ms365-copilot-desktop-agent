@@ -49,6 +49,11 @@
         </div>
 
         <div class="side-group">
+          <div class="side-label">会话</div>
+          <div id="session-list" class="session-list"></div>
+        </div>
+
+        <div class="side-group">
           <div class="side-label">插件</div>
           <div id="plugin-list" class="plugin-list"></div>
           <button id="btn-plugin-dir" class="btn tiny ghost">打开插件目录</button>
@@ -76,7 +81,14 @@
 
         <div class="panes">
           <section id="log" class="stream chat"></section>
-          <section id="trace" class="stream trace"></section>
+          <section class="right-pane">
+            <div class="tabs">
+              <button id="tab-trace" class="tab active">轨迹</button>
+              <button id="tab-history" class="tab">历史</button>
+            </div>
+            <section id="trace" class="stream trace"></section>
+            <section id="history" class="stream history"></section>
+          </section>
         </div>
 
         <section class="composer">

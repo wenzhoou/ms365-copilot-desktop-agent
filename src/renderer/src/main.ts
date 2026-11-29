@@ -1,3 +1,18 @@
+interface SessionTask {
+  task: string;
+  answer?: string;
+  at: string;
+}
+
+interface Session {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  url?: string;
+  tasks: SessionTask[];
+}
+
 type AgentEvent =
   | { type: 'status'; status: string; message?: string }
   | { type: 'assistant'; step: number; text: string }
@@ -34,6 +49,11 @@ const statusEl = $('status');
 const subtitle = $('subtitle');
 const logEl = $('log');
 const traceEl = $('trace');
+const historyEl = $('history');
+const sessionListEl = $('session-list');
+const tabTrace = $<HTMLButtonElement>('tab-trace');
+const tabHistory = $<HTMLButtonElement>('tab-history');
+const rightPane = document.querySelector('.right-pane') as HTMLElement;
 const taskEl = $<HTMLTextAreaElement>('task');
 const policyEl = $<HTMLSelectElement>('policy');
 const intervalEl = $<HTMLInputElement>('interval');
@@ -74,6 +94,31 @@ function setRunning(value: boolean): void {
 /** 卡片落到哪一栏：chat = 任务与结论（简洁），trace = 执行细节 */
 type Where = 'chat' | 'trace';
 
+/** 对话栏只保留最近 N 轮，更早的去「历史」tab 里翻 */
+const MAX_CHAT_TURNS = 10;
+let currentTurn: HTMLElement | null = null;
+const turns: HTMLElement[] = [];
+
+function chatHost(): HTMLElement {
+  return currentTurn ?? logEl;
+}
+
+/** 一轮 = 一个任务 + 它的结论，后来的卡片都塞进这一轮里 */
+function beginTurn(task: string): void {
+  const turn = document.createElement('section');
+  turn.className = 'turn';
+  logEl.appendChild(turn);
+  turns.push(turn);
+  while (turns.length > MAX_CHAT_TURNS) turns.shift()?.remove();
+  currentTurn = turn;
+  logEl.scrollTop = logEl.scrollHeight;
+  card('task', '任务', task);
+}
+
+function endTurn(): void {
+  currentTurn = null;
+}
+
 function card(kind: string, title: string, body?: string | Node, where: Where = 'chat'): HTMLElement {
   const el = document.createElement('article');
   el.className = `card ${kind}`;
@@ -92,7 +137,7 @@ function card(kind: string, title: string, body?: string | Node, where: Where = 
     el.appendChild(body);
   }
 
-  const host = where === 'trace' ? traceEl : logEl;
+  const host = where === 'trace' ? traceEl : chatHost();
   host.appendChild(el);
   host.scrollTop = host.scrollHeight;
   return el;
@@ -101,6 +146,9 @@ function card(kind: string, title: string, body?: string | Node, where: Where = 
 function clearLog(): void {
   logEl.replaceChildren();
   traceEl.replaceChildren();
+  historyEl.replaceChildren();
+  turns.length = 0;
+  currentTurn = null;
 }
 
 function renderEvent(e: AgentEvent): void {
@@ -158,6 +206,7 @@ function renderEvent(e: AgentEvent): void {
       lastAnswerRaw = Boolean(e.raw);
       card('answer', e.raw ? 'Copilot 的回复（未按 ANSWER: 格式）' : '结论', e.text);
       setStatus(e.raw ? '已回复' : '完成', e.raw ? 'idle' : 'ok');
+      endTurn();
       break;
     case 'custom': {
       // 插件卡片可以在侧栏单独关掉；关掉的一律不显示
@@ -179,12 +228,14 @@ function renderEvent(e: AgentEvent): void {
     case 'error':
       card('error', '出错了', e.message);
       setStatus('出错', 'err');
+      endTurn();
       break;
     case 'done':
       if (lastAnswerRaw) setStatus('已回复', 'idle');
       else setStatus('完成', 'ok');
       card('status', '回合结束', `共 ${e.steps + 1} 步，${e.sends} 次发送`, 'trace');
       setRunning(false);
+      endTurn();
       break;
   }
 }
@@ -311,11 +362,12 @@ btnStart.addEventListener('click', async () => {
     taskEl.focus();
     return;
   }
-  clearLog();
+  // 不再清空：新任务另起一轮，对话栏只保留最近 10 轮
+  beginTurn(task);
+  taskEl.value = '';
   stopping = false;
   setRunning(true);
   setStatus('运行中', 'busy');
-  card('status', '任务', task);
 
   const res = await window.agent.startAgent({
     task,
@@ -465,11 +517,126 @@ btnNewSession.addEventListener('click', async () => {
       return;
     }
     clearLog();
-    card('status', '新会话', '轨迹已清空；下个任务会重新注入操作规则。');
+    viewingId = null;
+    if (res.session) currentSessionId = res.session.id;
+    sessions = await window.agent.sessionsList();
+    renderSessions();
+    renderHistory();
+    showTab('trace');
+    card('status', '新会话', '上一条会话已经收进左侧列表；下个任务会重新注入操作规则。');
     await refreshSession();
   } finally {
     btnNewSession.disabled = false;
   }
+});
+
+// ---------------------------------------------------------------- 会话与历史
+
+let sessions: Session[] = [];
+let currentSessionId = '';
+/** 非空 = 正在历史 tab 里回看旧会话 */
+let viewingId: string | null = null;
+
+function fmtTime(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function empty(text: string): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'plugin-empty';
+  el.textContent = text;
+  return el;
+}
+
+function renderSessions(): void {
+  sessionListEl.replaceChildren();
+  if (sessions.length === 0) {
+    sessionListEl.appendChild(empty('还没有会话'));
+    return;
+  }
+  for (const s of sessions) {
+    const row = document.createElement('button');
+    row.className = 'session-row';
+    if (s.id === currentSessionId && viewingId === null) row.classList.add('current');
+    if (s.id === viewingId) row.classList.add('viewing');
+    row.title = `${s.title}\n${s.tasks.length} 条任务 · 更新于 ${fmtTime(s.updatedAt)}`;
+
+    const name = document.createElement('span');
+    name.className = 'session-name';
+    name.textContent = s.title;
+
+    const meta = document.createElement('span');
+    meta.className = 'session-meta';
+    meta.textContent = `${s.tasks.length} 条 · ${fmtTime(s.updatedAt)}`;
+
+    row.append(name, meta);
+    row.addEventListener('click', () => {
+      if (s.id === currentSessionId) viewingId = null;
+      else viewingId = s.id;
+      renderSessions();
+      renderHistory();
+      showTab('history');
+    });
+    sessionListEl.appendChild(row);
+  }
+}
+
+function renderHistory(): void {
+  historyEl.replaceChildren();
+  const target = viewingId ? sessions.find((s) => s.id === viewingId) : sessions.find((s) => s.id === currentSessionId);
+  if (!target) {
+    historyEl.appendChild(empty('还没有历史记录'));
+    return;
+  }
+
+  const head = document.createElement('div');
+  head.className = 'history-head';
+  head.textContent = `${target.title} · ${target.tasks.length} 条任务${viewingId ? '（回看中）' : ''}`;
+  historyEl.appendChild(head);
+
+  if (target.tasks.length === 0) {
+    historyEl.appendChild(empty('这个会话还没有任务'));
+    return;
+  }
+
+  target.tasks.forEach((t, i) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'history-item';
+
+    const title = document.createElement('div');
+    title.className = 'history-task';
+    title.textContent = `${i + 1}. ${t.task}`;
+
+    const ans = document.createElement('pre');
+    ans.className = 'card-body';
+    ans.textContent = t.answer ?? '（没有结论）';
+
+    wrap.append(title, ans);
+    historyEl.appendChild(wrap);
+  });
+  historyEl.scrollTop = historyEl.scrollHeight;
+}
+
+function showTab(which: 'trace' | 'history'): void {
+  const hist = which === 'history';
+  tabTrace.classList.toggle('active', !hist);
+  tabHistory.classList.toggle('active', hist);
+  rightPane.classList.toggle('show-history', hist);
+}
+
+tabTrace.addEventListener('click', () => showTab('trace'));
+tabHistory.addEventListener('click', () => {
+  showTab('history');
+  renderHistory();
+});
+
+window.agent.onSessionUpdated(({ session, sessions: all }) => {
+  sessions = all;
+  currentSessionId = session.id;
+  renderSessions();
+  if (viewingId === null) renderHistory();
 });
 
 // ---------------------------------------------------------------- 启动
@@ -488,6 +655,11 @@ void (async () => {
   cardPrefs = await window.agent.pluginCardPrefs();
   await refreshPlugins();
   await loadPluginCards();
+  sessions = await window.agent.sessionsList();
+  const current = await window.agent.sessionsCurrent();
+  currentSessionId = current.id;
+  renderSessions();
+  renderHistory();
   await refreshSession();
   // 浏览器已在跑的话，顺手读一下它的窗口状态，把「收起/显示」按钮文案对齐
   try {
