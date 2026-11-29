@@ -98,6 +98,33 @@ const READ_GIT = new Set([
 /** 未识别命令的规则名（decide 里要单独处理） */
 const UNKNOWN_RULE = '未识别的命令（保守按写入处理）';
 
+// ---------------------------------------------------------------- 插件扩展点
+// 插件只能「加」规则，不能删、不能改判定顺序——闸门本身不开给插件。
+
+export type RuleKind = 'danger' | 'write';
+
+/**
+ * 追加一条分级规则。正则按不区分大小写编译；写错了直接抛，让插件激活失败，
+ * 而不是悄悄少一条规则。
+ */
+export function addRule(kind: RuleKind, pattern: string, label: string): void {
+  const re = new RegExp(pattern, 'i');
+  re.test(''); // 触发一次，语法错在这里就炸
+  if (kind === 'danger') DANGER.push([re, label]);
+  else WRITE.push([re, label]);
+}
+
+/** 追加一个只读命令头（默认视为只读，不改文件、不执行外部代码） */
+export function addReadHead(name: string): void {
+  const clean = name.trim().toLowerCase();
+  if (clean) READ_HEADS.add(clean);
+}
+
+/** 当前规则条数，插件面板用得上 */
+export function ruleStats(): { danger: number; write: number; readHeads: number } {
+  return { danger: DANGER.length, write: WRITE.length, readHeads: READ_HEADS.size };
+}
+
 /**
  * 只读动词前缀：PowerShell 的 Get-/Test-/Select- 这类动词天然不落盘，
  * 白名单没枚举到的（Get-CimInstance、Get-Volume …）也不会被误伤。

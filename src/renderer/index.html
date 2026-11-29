@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'" />
     <title>MS365 Copilot 桌面代理</title>
     <link rel="stylesheet" href="./src/style.css" />
   </head>
@@ -46,6 +46,12 @@
           <button id="btn-edge" class="btn wide">启动 / 连接浏览器</button>
           <button id="btn-snap" class="btn wide ghost" title="应用占左半边，Copilot 占右半边并置前">并排贴靠</button>
           <button id="btn-toggle-edge" class="btn wide ghost">收起 Copilot</button>
+        </div>
+
+        <div class="side-group">
+          <div class="side-label">插件</div>
+          <div id="plugin-list" class="plugin-list"></div>
+          <button id="btn-plugin-dir" class="btn tiny ghost">打开插件目录</button>
         </div>
 
         <div class="side-foot">

@@ -5,6 +5,8 @@ import { edgeProfileDir, resolveDataHome } from './data-home';
 import { ensureEdge, portAlive, readPort } from './edge/launcher';
 import { controlEdgeWindow, Place, WindowAction } from './edge/window';
 import { controlWindowViaCdp } from './edge/wincontrol';
+import { PluginHost, PluginInfo } from './plugins/host';
+import { seedExamples } from './plugins/examples';
 import { CopilotPage } from './edge/page';
 import { AgentEvent, runAgentTask } from './agent/loop';
 import { PolicyName } from './agent/policy';
@@ -47,6 +49,11 @@ let running = false;
 let page: CopilotPage | null = null;
 /** 上一次找到的 Edge 主窗口句柄：省掉每次重新枚举进程（约 0.3–1s） */
 let edgeHwnd: string | undefined;
+/** 插件宿主：app ready 之后才有 */
+let pluginHost: PluginHost | null = null;
+let pluginDir = '';
+/** 最近一次事件，插件可以通过 ctx.state.lastEvent 读到 */
+let lastEvent: unknown;
 
 let dataHome: ReturnType<typeof resolveDataHome>;
 try {
@@ -160,6 +167,7 @@ function bootstrap(): void {
         fatal('registerIpc', err);
       }
       createWindow();
+      void initPlugins();
     })
     .catch((err) => fatal('whenReady', err));
 
@@ -173,7 +181,13 @@ function bootstrap(): void {
 }
 
 const emit = (event: AgentEvent): void => {
+  lastEvent = event;
   mainWindow?.webContents.send('agent:event', event);
+  try {
+    pluginHost?.dispatch(event);
+  } catch (err) {
+    logToFile(`分发事件给插件失败: ${(err as Error).message}`);
+  }
 };
 
 /** 审批 broker：把请求推给界面，等用户点；超时/无窗口按拒绝 */
@@ -183,6 +197,36 @@ const broker = new ApprovalBroker((req: ApprovalRequest) => {
   mainWindow.show();
   mainWindow.focus();
 });
+
+/**
+ * 插件初始化：种示例 → 建宿主 → 扫描激活。
+ * 失败不影响主流程，只是没有插件。
+ */
+async function initPlugins(): Promise<void> {
+  pluginDir = path.join(dataHome.dir, 'plugins');
+  try {
+    const seeded = seedExamples(pluginDir);
+    if (seeded.length) logToFile(`已写入示例插件: ${seeded.join(', ')}`);
+  } catch (err) {
+    logToFile(`写入示例插件失败: ${(err as Error).message}`);
+  }
+
+  pluginHost = new PluginHost(pluginDir, {
+    // 插件的卡片只发给界面，不再回灌给插件自己，免得自激
+    emit: (event) => mainWindow?.webContents.send('agent:event', event),
+    log: (source, message) => logToFile(`plugin/${source}: ${message}`),
+    state: () => ({ workspace: workspaceRoot, running, lastEvent }),
+  });
+
+  try {
+    await pluginHost.loadAll();
+  } catch (err) {
+    logToFile(`插件加载失败: ${(err as Error).message}`);
+  }
+  const loaded = pluginHost.list();
+  logToFile(`插件就绪: ${loaded.length ? loaded.map((p) => `${p.name}(${p.status})`).join(', ') : '无'}`);
+}
+
 
 function registerIpc(): void {
   ipcMain.handle('app:info', () => ({
@@ -219,6 +263,24 @@ function registerIpc(): void {
   });
 
   ipcMain.handle('app:open-data-dir', async () => shell.openPath(dataHome.dir));
+
+  // ---------------------------------------------------------------- 插件
+  ipcMain.handle('plugins:list', (): PluginInfo[] => pluginHost?.list() ?? []);
+
+  ipcMain.handle('plugins:reload', async (_evt, name: string) => {
+    if (!pluginHost) return { ok: false, error: '插件系统还没起来' };
+    const info = await pluginHost.reload(name);
+    if (!info) return { ok: false, error: `没找到插件：${name}` };
+    return { ok: info.status === 'active', info, error: info.error };
+  });
+
+  ipcMain.handle('plugins:open-dir', async () => {
+    if (!pluginDir) return { ok: false };
+    await shell.openPath(pluginDir);
+    return { ok: true, dir: pluginDir };
+  });
+
+  ipcMain.handle('plugins:renderers', (): Record<string, string> => pluginHost?.rendererSources() ?? {});
 
   ipcMain.handle('edge:status', async () => {
     const port = readPort(profileDir);

@@ -5,8 +5,19 @@ export type AgentEvent =
   | { type: 'blocked'; step: number; command: string; rule: string }
   | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
   | { type: 'answer'; text: string; raw?: boolean }
+  | { type: 'custom'; kind: string; title?: string; payload?: unknown }
   | { type: 'error'; message: string }
   | { type: 'done'; steps: number; sends: number };
+
+export interface PluginInfo {
+  name: string;
+  dir: string;
+  version?: string;
+  description?: string;
+  status: 'active' | 'error';
+  error?: string;
+  hasRenderer: boolean;
+}
 
 export interface ApprovalRequest {
   id: string;
@@ -48,6 +59,10 @@ export interface AgentApi {
   edgeStatus(): Promise<{ launched: boolean; ready: boolean; signedIn?: boolean; port?: number }>;
   edgeStart(): Promise<{ ok?: boolean; launched?: boolean; ready?: boolean; signedIn?: boolean; port?: number; error?: string }>;
   edgeWindow(action: EdgeWindowAction): Promise<EdgeWindowInfo>;
+  pluginList(): Promise<PluginInfo[]>;
+  pluginReload(name: string): Promise<{ ok: boolean; info?: PluginInfo; error?: string }>;
+  pluginOpenDir(): Promise<{ ok: boolean; dir?: string }>;
+  pluginRenderers(): Promise<Record<string, string>>;
   startAgent(payload: { task: string; policy: 'readonly' | 'workspace' | 'allow'; minIntervalMs: number }): Promise<{ ok: boolean; error?: string }>;
   stopAgent(): Promise<{ ok: boolean }>;
   decide(id: string, decision: 'once' | 'session' | 'deny'): Promise<{ ok: boolean }>;

@@ -25,8 +25,19 @@ export type AgentEvent =
   | { type: 'blocked'; step: number; command: string; rule: string }
   | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
   | { type: 'answer'; text: string; raw?: boolean }
+  | { type: 'custom'; kind: string; title?: string; payload?: unknown }
   | { type: 'error'; message: string }
   | { type: 'done'; steps: number; sends: number };
+
+export interface PluginInfo {
+  name: string;
+  dir: string;
+  version?: string;
+  description?: string;
+  status: 'active' | 'error';
+  error?: string;
+  hasRenderer: boolean;
+}
 
 export interface ApprovalRequest {
   id: string;
@@ -61,6 +72,11 @@ const api = {
   edgeStart: (): Promise<EdgeStatus> => ipcRenderer.invoke('edge:start'),
   edgeWindow: (action: EdgeWindowAction): Promise<EdgeWindowInfo> =>
     ipcRenderer.invoke('edge:window', { action }),
+  pluginList: (): Promise<PluginInfo[]> => ipcRenderer.invoke('plugins:list'),
+  pluginReload: (name: string): Promise<{ ok: boolean; info?: PluginInfo; error?: string }> =>
+    ipcRenderer.invoke('plugins:reload', name),
+  pluginOpenDir: (): Promise<{ ok: boolean; dir?: string }> => ipcRenderer.invoke('plugins:open-dir'),
+  pluginRenderers: (): Promise<Record<string, string>> => ipcRenderer.invoke('plugins:renderers'),
   startAgent: (payload: { task: string; policy: 'readonly' | 'workspace' | 'allow'; minIntervalMs: number }) =>
     ipcRenderer.invoke('agent:start', payload),
   stopAgent: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('agent:stop'),

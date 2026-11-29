@@ -5,10 +5,30 @@ type AgentEvent =
   | { type: 'blocked'; step: number; command: string; rule: string }
   | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
   | { type: 'answer'; text: string; raw?: boolean }
+  | { type: 'custom'; kind: string; title?: string; payload?: unknown }
   | { type: 'error'; message: string }
   | { type: 'done'; steps: number; sends: number };
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+/**
+ * 插件卡片注册表：kind → 渲染函数。
+ * 插件用 Blob URL 动态 import（单文件模块），调 ui.registerCard 注册。
+ */
+type CardRenderer = (payload: any) => Node;
+const cardRenderers = new Map<string, CardRenderer>();
+
+/** 插件渲染层能用的接口（尽量小，别把整个 window 递出去） */
+const cardUi = {
+  registerCard(kind: string, render: CardRenderer): void {
+    if (typeof kind !== 'string' || typeof render !== 'function') return;
+    cardRenderers.set(kind, render);
+  },
+  /** 拿一个已经套好卡片外壳的容器，插件只往里塞内容 */
+  frame(kind: string, title?: string): HTMLElement {
+    return card('custom', title ?? kind);
+  },
+};
 
 const statusEl = $('status');
 const subtitle = $('subtitle');
@@ -25,6 +45,8 @@ const btnToggle = $<HTMLButtonElement>('btn-toggle-edge');
 let edgeHidden = false;
 const wsPath = $('ws-path');
 const btnWs = $<HTMLButtonElement>('btn-ws');
+const pluginListEl = $('plugin-list');
+const btnPluginDir = $<HTMLButtonElement>('btn-plugin-dir');
 
 let running = false;
 let stopping = false;
@@ -126,6 +148,21 @@ function renderEvent(e: AgentEvent): void {
       card('answer', e.raw ? 'Copilot 的回复（未按 ANSWER: 格式）' : '最终结论', e.text);
       setStatus(e.raw ? '已回复' : '完成', e.raw ? 'idle' : 'ok');
       break;
+    case 'custom': {
+      const render = cardRenderers.get(e.kind);
+      let body: Node | string;
+      if (render) {
+        try {
+          body = render(e.payload ?? {});
+        } catch (err) {
+          body = `插件卡片渲染失败：${(err as Error).message}`;
+        }
+      } else {
+        body = JSON.stringify(e.payload ?? {}, null, 2);
+      }
+      card('custom', e.title ?? `插件卡片 · ${e.kind}`, body);
+      break;
+    }
     case 'error':
       card('error', '出错了', e.message);
       setStatus('出错', 'err');
@@ -302,8 +339,72 @@ btnWs.addEventListener('click', async () => {
   }
 });
 
+// ---------------------------------------------------------------- 插件
+
+async function loadPluginCards(): Promise<void> {
+  const sources = await window.agent.pluginRenderers();
+  for (const [name, code] of Object.entries(sources)) {
+    try {
+      const blob = new Blob([code], { type: 'text/javascript' });
+      const url = URL.createObjectURL(blob);
+      const mod = (await import(/* @vite-ignore */ url)) as { activate?: (ui: typeof cardUi) => void };
+      mod.activate?.(cardUi);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      card('error', `插件 ${name} 的卡片加载失败`, (err as Error).message);
+    }
+  }
+}
+
+async function refreshPlugins(): Promise<void> {
+  const list = await window.agent.pluginList();
+  pluginListEl.replaceChildren();
+  if (list.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'plugin-empty';
+    empty.textContent = '插件目录还是空的';
+    pluginListEl.appendChild(empty);
+    return;
+  }
+  for (const p of list) {
+    const row = document.createElement('div');
+    row.className = `plugin-row ${p.status}`;
+    row.title = p.error ?? p.description ?? p.dir;
+
+    const name = document.createElement('span');
+    name.className = 'plugin-name';
+    name.textContent = p.name;
+
+    const tag = document.createElement('span');
+    tag.className = 'plugin-tag';
+    tag.textContent = p.status === 'active' ? (p.hasRenderer ? '卡片' : '已启用') : '出错';
+
+    const btn = document.createElement('button');
+    btn.className = 'btn tiny ghost';
+    btn.textContent = '重载';
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        const res = await window.agent.pluginReload(p.name);
+        if (!res.ok) card('error', `插件 ${p.name} 重载失败`, res.error ?? '未知错误');
+        await loadPluginCards();
+        await refreshPlugins();
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    row.append(name, tag, btn);
+    pluginListEl.appendChild(row);
+  }
+}
+
+// ---------------------------------------------------------------- 启动
+
 window.agent.onAgentEvent(renderEvent);
 window.agent.onApproval(renderApproval);
+
+btnPluginDir.addEventListener('click', () => void window.agent.pluginOpenDir());
 
 void (async () => {
   const info = await window.agent.getInfo();
@@ -311,6 +412,8 @@ void (async () => {
   wsPath.title = info.workspace;
   subtitle.textContent = `数据目录：${info.dataHome.dir}`;
   await refreshEdge();
+  await refreshPlugins();
+  await loadPluginCards();
   // 浏览器已在跑的话，顺手读一下它的窗口状态，把「收起/显示」按钮文案对齐
   try {
     const w = await window.agent.edgeWindow('status');
