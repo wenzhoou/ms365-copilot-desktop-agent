@@ -53,6 +53,10 @@ $edgeArgs = @(
   '--remote-allow-origins=*'
   '--no-first-run'
   '--no-default-browser-check'
+  '--disable-background-timer-throttling'
+  '--disable-backgrounding-occluded-windows'
+  '--disable-renderer-backgrounding'
+  '--disable-features=CalculateNativeWinOcclusion'
   '--accept-lang=zh-CN,zh;q=0.9,ja;q=0.8,en;q=0.7'
   'https://m365.cloud.microsoft/chat'
 )

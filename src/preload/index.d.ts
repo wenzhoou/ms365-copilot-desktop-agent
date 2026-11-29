@@ -19,6 +19,19 @@ export interface ApprovalRequest {
   dynamic: string[];
 }
 
+export type EdgeWindowAction = 'snap' | 'hide' | 'show' | 'restore' | 'status';
+
+export interface EdgeWindowInfo {
+  ok: boolean;
+  hwnd?: string;
+  pid?: number;
+  title?: string;
+  minimized?: boolean;
+  visible?: boolean;
+  rect?: { x: number; y: number; width: number; height: number };
+  error?: string;
+}
+
 export interface AgentApi {
   getInfo(): Promise<{
     dataHome: { dir: string; source: string };
@@ -34,6 +47,7 @@ export interface AgentApi {
   chooseWorkspace(): Promise<{ ok: boolean; workspace: string }>;
   edgeStatus(): Promise<{ launched: boolean; ready: boolean; signedIn?: boolean; port?: number }>;
   edgeStart(): Promise<{ ok?: boolean; launched?: boolean; ready?: boolean; signedIn?: boolean; port?: number; error?: string }>;
+  edgeWindow(action: EdgeWindowAction): Promise<EdgeWindowInfo>;
   startAgent(payload: { task: string; policy: 'readonly' | 'workspace' | 'allow'; minIntervalMs: number }): Promise<{ ok: boolean; error?: string }>;
   stopAgent(): Promise<{ ok: boolean }>;
   decide(id: string, decision: 'once' | 'session' | 'deny'): Promise<{ ok: boolean }>;

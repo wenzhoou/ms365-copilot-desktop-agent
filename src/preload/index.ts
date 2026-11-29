@@ -39,6 +39,19 @@ export interface ApprovalRequest {
   dynamic: string[];
 }
 
+export interface EdgeWindowInfo {
+  ok: boolean;
+  hwnd?: string;
+  pid?: number;
+  title?: string;
+  minimized?: boolean;
+  visible?: boolean;
+  rect?: { x: number; y: number; width: number; height: number };
+  error?: string;
+}
+
+export type EdgeWindowAction = 'snap' | 'hide' | 'show' | 'restore' | 'status';
+
 const api = {
   getInfo: (): Promise<AppInfo> => ipcRenderer.invoke('app:info'),
   openDataDir: (): Promise<void> => ipcRenderer.invoke('app:open-data-dir'),
@@ -46,6 +59,8 @@ const api = {
   chooseWorkspace: (): Promise<{ ok: boolean; workspace: string }> => ipcRenderer.invoke('workspace:choose'),
   edgeStatus: (): Promise<EdgeStatus> => ipcRenderer.invoke('edge:status'),
   edgeStart: (): Promise<EdgeStatus> => ipcRenderer.invoke('edge:start'),
+  edgeWindow: (action: EdgeWindowAction): Promise<EdgeWindowInfo> =>
+    ipcRenderer.invoke('edge:window', { action }),
   startAgent: (payload: { task: string; policy: 'readonly' | 'workspace' | 'allow'; minIntervalMs: number }) =>
     ipcRenderer.invoke('agent:start', payload),
   stopAgent: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('agent:stop'),

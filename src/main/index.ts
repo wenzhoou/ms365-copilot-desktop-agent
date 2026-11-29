@@ -1,8 +1,10 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron';
 import { edgeProfileDir, resolveDataHome } from './data-home';
 import { ensureEdge, portAlive, readPort } from './edge/launcher';
+import { controlEdgeWindow, Place, WindowAction } from './edge/window';
+import { controlWindowViaCdp } from './edge/wincontrol';
 import { CopilotPage } from './edge/page';
 import { AgentEvent, runAgentTask } from './agent/loop';
 import { PolicyName } from './agent/policy';
@@ -43,6 +45,8 @@ let mainWindow: BrowserWindow | null = null;
 let stopped = false;
 let running = false;
 let page: CopilotPage | null = null;
+/** 上一次找到的 Edge 主窗口句柄：省掉每次重新枚举进程（约 0.3–1s） */
+let edgeHwnd: string | undefined;
 
 let dataHome: ReturnType<typeof resolveDataHome>;
 try {
@@ -244,6 +248,62 @@ function registerIpc(): void {
     }
   });
 
+  /**
+   * Edge 窗口摆位。真内嵌不做（跨进程 SetParent 会碎），这里只搬窗口：
+   *   snap    —— 应用占左半边、Edge 占右半边
+   *   hide    —— 最小化（启动参数已关掉后台节流，最小化不影响跑）
+   *   show    —— 还原
+   *
+   * 优先走 CDP 的 Browser 域（坐标是 DIP、不用找 HWND）；
+   * 拿不到浏览器调试地址时，退回 PowerShell + Win32（坐标要乘缩放比）。
+   */
+  ipcMain.handle('edge:window', async (_evt, payload: { action: WindowAction }) => {
+    const action = payload?.action ?? 'status';
+
+    let dipPlace: Place | undefined;
+    let rawPlace: Place | undefined;
+    if (action === 'snap') {
+      const target = mainWindow?.getBounds();
+      const display = target ? screen.getDisplayMatching(target) : screen.getPrimaryDisplay();
+      const wa = display.workArea;
+      const scale = display.scaleFactor || 1;
+      const leftW = Math.round(wa.width * 0.45);
+      dipPlace = { x: wa.x + leftW, y: wa.y, width: wa.width - leftW, height: wa.height };
+      rawPlace = {
+        x: Math.round(dipPlace.x * scale),
+        y: Math.round(dipPlace.y * scale),
+        width: Math.round(dipPlace.width * scale),
+        height: Math.round(dipPlace.height * scale),
+      };
+      try {
+        mainWindow?.setBounds({ x: wa.x, y: wa.y, width: leftW, height: wa.height });
+      } catch (err) {
+        logToFile(`窗口贴靠：调整自身窗口失败 ${(err as Error).message}`);
+      }
+    }
+
+    const port = readPort(profileDir);
+    if (port && (await portAlive(port))) {
+      const viaCdp = await controlWindowViaCdp(port, action, dipPlace);
+      if (viaCdp.ok) {
+        const b = viaCdp.bounds ?? {};
+        return {
+          ok: true,
+          via: 'cdp' as const,
+          minimized: b.windowState === 'minimized',
+          visible: b.windowState !== 'minimized',
+          rect: { x: b.left ?? 0, y: b.top ?? 0, width: b.width ?? 0, height: b.height ?? 0 },
+        };
+      }
+      logToFile(`edge:window(${action}) 走 CDP 失败，退回 Win32: ${viaCdp.error}`);
+    }
+
+    const info = await controlEdgeWindow({ profileDir, action, place: rawPlace, cachedHwnd: edgeHwnd });
+    if (info.ok && info.hwnd) edgeHwnd = info.hwnd;
+    if (!info.ok) logToFile(`edge:window(${action}) 失败: ${info.error}`);
+    return { ...info, via: 'win32' as const };
+  });
+
   ipcMain.handle('agent:start', async (_evt, payload: { task: string; policy: PolicyName; minIntervalMs: number }) => {
     if (running) return { ok: false, error: '已有任务在跑' };
     running = true;
@@ -261,6 +321,23 @@ function registerIpc(): void {
       }
     } catch {
       /* 只是提示，失败不影响运行 */
+    }
+
+    // Copilot 窗口如果是收起的，粘贴可能会失败 —— 先提醒一句，别等报错才猜
+    try {
+      const p0 = readPort(profileDir);
+      if (p0 && (await portAlive(p0))) {
+        const w = await controlWindowViaCdp(p0, 'status');
+        if (w.ok && w.bounds?.windowState === 'minimized') {
+          emit({
+            type: 'status',
+            status: 'note',
+            message: 'Copilot 窗口现在是收起的。如果发送失败，点「显示 Copilot」再重试一次。',
+          });
+        }
+      }
+    } catch {
+      /* ignore */
     }
 
     try {

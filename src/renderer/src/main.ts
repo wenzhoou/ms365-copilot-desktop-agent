@@ -19,6 +19,10 @@ const intervalEl = $<HTMLInputElement>('interval');
 const btnStart = $<HTMLButtonElement>('btn-start');
 const btnStop = $<HTMLButtonElement>('btn-stop');
 const btnEdge = $<HTMLButtonElement>('btn-edge');
+const btnSnap = $<HTMLButtonElement>('btn-snap');
+const btnToggle = $<HTMLButtonElement>('btn-toggle-edge');
+/** Copilot 窗口当前是否收起（决定切换按钮的文案） */
+let edgeHidden = false;
 const wsPath = $('ws-path');
 const btnWs = $<HTMLButtonElement>('btn-ws');
 
@@ -223,6 +227,34 @@ btnEdge.addEventListener('click', async () => {
   }
 });
 
+function syncToggleLabel(): void {
+  btnToggle.textContent = edgeHidden ? '显示 Copilot' : '收起 Copilot';
+}
+
+async function runWindowAction(action: 'snap' | 'hide' | 'show'): Promise<void> {
+  try {
+    const info = await window.agent.edgeWindow(action);
+    if (!info.ok) {
+      card('error', '窗口操作失败', info.error ?? '未知错误');
+      return;
+    }
+    edgeHidden = Boolean(info.minimized);
+    syncToggleLabel();
+    if (action === 'snap') {
+      card('status', '已并排贴靠', `这台屏幕左边是代理、右边是 Copilot${info.title ? `（${info.title}）` : ''}。`);
+    } else if (action === 'hide') {
+      card('status', 'Copilot 已收起', '需要看的时候点「显示 Copilot」。收起期间如果发送失败，把它放出来再试一次。');
+    } else {
+      card('status', 'Copilot 已显示', '');
+    }
+  } catch (err) {
+    card('error', '窗口操作失败', (err as Error).message);
+  }
+}
+
+btnSnap.addEventListener('click', () => void runWindowAction('snap'));
+btnToggle.addEventListener('click', () => void runWindowAction(edgeHidden ? 'show' : 'hide'));
+
 btnStart.addEventListener('click', async () => {
   const task = taskEl.value.trim();
   if (!task) {
@@ -279,4 +311,14 @@ void (async () => {
   wsPath.title = info.workspace;
   subtitle.textContent = `数据目录：${info.dataHome.dir}`;
   await refreshEdge();
+  // 浏览器已在跑的话，顺手读一下它的窗口状态，把「收起/显示」按钮文案对齐
+  try {
+    const w = await window.agent.edgeWindow('status');
+    if (w.ok) {
+      edgeHidden = Boolean(w.minimized);
+      syncToggleLabel();
+    }
+  } catch {
+    /* ignore */
+  }
 })();
