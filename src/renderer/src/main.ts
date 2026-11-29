@@ -129,6 +129,61 @@ function renderEvent(e: AgentEvent): void {
   }
 }
 
+function renderApproval(req: {
+  id: string;
+  step: number;
+  command: string;
+  risk: string;
+  rule?: string;
+  reason: string;
+  outside: string[];
+  dynamic: string[];
+}): void {
+  const wrap = document.createElement('div');
+
+  const reason = document.createElement('div');
+  reason.className = `analysis ${req.risk === 'danger' ? 'warn' : ''}`;
+  reason.textContent = `${req.risk === 'danger' ? '⚠ 高危操作' : '写入操作'} · ${req.reason}`;
+  wrap.appendChild(reason);
+
+  const pre = document.createElement('pre');
+  pre.className = 'card-body';
+  pre.textContent = req.command;
+  wrap.appendChild(pre);
+
+  if (req.outside.length) {
+    const o = document.createElement('div');
+    o.className = 'analysis warn';
+    o.textContent = `工作区外路径 ${req.outside.length} 处：${req.outside.join('   ·   ')}`;
+    wrap.appendChild(o);
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'approval-actions';
+
+  const mk = (label: string, decision: 'once' | 'session' | 'deny', cls: string): HTMLButtonElement => {
+    const b = document.createElement('button');
+    b.className = `btn ${cls}`.trim();
+    b.textContent = label;
+    b.addEventListener('click', async () => {
+      actions.querySelectorAll('button').forEach((x) => ((x as HTMLButtonElement).disabled = true));
+      await window.agent.decide(req.id, decision);
+      const done = document.createElement('div');
+      done.className = 'analysis';
+      done.textContent =
+        decision === 'deny' ? '已拒绝' : decision === 'session' ? '已允许（本会话同类）' : '已允许这一次';
+      wrap.appendChild(done);
+    });
+    return b;
+  };
+
+  actions.append(mk('拒绝', 'deny', 'danger'), mk('允许这一次', 'once', 'primary'), mk('本会话允许同类', 'session', ''));
+  wrap.appendChild(actions);
+
+  card('approval', `第 ${req.step + 1} 步 · 需要你确认`, wrap);
+  setStatus('等待确认', 'busy');
+}
+
 async function refreshEdge(): Promise<void> {
   const st = await window.agent.edgeStatus();
   if (!st.ready) {
@@ -175,7 +230,7 @@ btnStart.addEventListener('click', async () => {
 
   const res = await window.agent.startAgent({
     task,
-    policy: policyEl.value as 'readonly' | 'allow',
+    policy: policyEl.value as 'readonly' | 'workspace' | 'allow',
     minIntervalMs: Math.max(3, Number(intervalEl.value) || 7) * 1000,
   });
   if (!res.ok) {
@@ -201,6 +256,7 @@ btnWs.addEventListener('click', async () => {
 });
 
 window.agent.onAgentEvent(renderEvent);
+window.agent.onApproval(renderApproval);
 
 void (async () => {
   const info = await window.agent.getInfo();

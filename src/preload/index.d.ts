@@ -8,6 +8,17 @@ export type AgentEvent =
   | { type: 'error'; message: string }
   | { type: 'done'; steps: number; sends: number };
 
+export interface ApprovalRequest {
+  id: string;
+  step: number;
+  command: string;
+  risk: string;
+  rule?: string;
+  reason: string;
+  outside: string[];
+  dynamic: string[];
+}
+
 export interface AgentApi {
   getInfo(): Promise<{
     dataHome: { dir: string; source: string };
@@ -23,9 +34,11 @@ export interface AgentApi {
   chooseWorkspace(): Promise<{ ok: boolean; workspace: string }>;
   edgeStatus(): Promise<{ launched: boolean; ready: boolean; signedIn?: boolean; port?: number }>;
   edgeStart(): Promise<{ ok?: boolean; launched?: boolean; ready?: boolean; signedIn?: boolean; port?: number; error?: string }>;
-  startAgent(payload: { task: string; policy: 'readonly' | 'allow'; minIntervalMs: number }): Promise<{ ok: boolean; error?: string }>;
+  startAgent(payload: { task: string; policy: 'readonly' | 'workspace' | 'allow'; minIntervalMs: number }): Promise<{ ok: boolean; error?: string }>;
   stopAgent(): Promise<{ ok: boolean }>;
+  decide(id: string, decision: 'once' | 'session' | 'deny'): Promise<{ ok: boolean }>;
   onAgentEvent(cb: (event: AgentEvent) => void): () => void;
+  onApproval(cb: (req: ApprovalRequest) => void): () => void;
 }
 
 declare global {

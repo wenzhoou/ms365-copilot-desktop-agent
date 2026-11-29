@@ -28,6 +28,17 @@ export type AgentEvent =
   | { type: 'error'; message: string }
   | { type: 'done'; steps: number; sends: number };
 
+export interface ApprovalRequest {
+  id: string;
+  step: number;
+  command: string;
+  risk: string;
+  rule?: string;
+  reason: string;
+  outside: string[];
+  dynamic: string[];
+}
+
 const api = {
   getInfo: (): Promise<AppInfo> => ipcRenderer.invoke('app:info'),
   openDataDir: (): Promise<void> => ipcRenderer.invoke('app:open-data-dir'),
@@ -35,13 +46,20 @@ const api = {
   chooseWorkspace: (): Promise<{ ok: boolean; workspace: string }> => ipcRenderer.invoke('workspace:choose'),
   edgeStatus: (): Promise<EdgeStatus> => ipcRenderer.invoke('edge:status'),
   edgeStart: (): Promise<EdgeStatus> => ipcRenderer.invoke('edge:start'),
-  startAgent: (payload: { task: string; policy: 'readonly' | 'allow'; minIntervalMs: number }) =>
+  startAgent: (payload: { task: string; policy: 'readonly' | 'workspace' | 'allow'; minIntervalMs: number }) =>
     ipcRenderer.invoke('agent:start', payload),
   stopAgent: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('agent:stop'),
+  decide: (id: string, decision: 'once' | 'session' | 'deny'): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('agent:decision', { id, decision }),
   onAgentEvent: (cb: (e: AgentEvent) => void): (() => void) => {
     const handler = (_evt: unknown, payload: AgentEvent): void => cb(payload);
     ipcRenderer.on('agent:event', handler);
     return () => ipcRenderer.removeListener('agent:event', handler);
+  },
+  onApproval: (cb: (req: ApprovalRequest) => void): (() => void) => {
+    const handler = (_evt: unknown, payload: ApprovalRequest): void => cb(payload);
+    ipcRenderer.on('agent:approval', handler);
+    return () => ipcRenderer.removeListener('agent:approval', handler);
   },
 };
 

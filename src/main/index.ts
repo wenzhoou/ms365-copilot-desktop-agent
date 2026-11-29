@@ -6,6 +6,7 @@ import { ensureEdge, portAlive, readPort } from './edge/launcher';
 import { CopilotPage } from './edge/page';
 import { AgentEvent, runAgentTask } from './agent/loop';
 import { PolicyName } from './agent/policy';
+import { ApprovalBroker, ApprovalDecision, ApprovalRequest } from './agent/approval';
 import { ensureWorkspace, resolveWorkspace, writeConfig } from './workspace';
 
 // ---------------------------------------------------------------- 启动日志
@@ -111,6 +112,7 @@ function bootstrap(): void {
       logToFile(`preload-error ${preloadPath} ${error?.message}`);
     });
     mainWindow.on('closed', () => {
+      broker.cancelAll();
       mainWindow = null;
     });
 
@@ -169,6 +171,14 @@ function bootstrap(): void {
 const emit = (event: AgentEvent): void => {
   mainWindow?.webContents.send('agent:event', event);
 };
+
+/** 审批 broker：把请求推给界面，等用户点；超时/无窗口按拒绝 */
+const broker = new ApprovalBroker((req: ApprovalRequest) => {
+  if (!mainWindow) return;
+  mainWindow.webContents.send('agent:approval', req);
+  mainWindow.show();
+  mainWindow.focus();
+});
 
 function registerIpc(): void {
   ipcMain.handle('app:info', () => ({
@@ -245,14 +255,22 @@ function registerIpc(): void {
       page = await CopilotPage.attach(port, { minIntervalMs: payload.minIntervalMs });
       if (!(await page.ready())) throw new Error('页面还没就绪：请在 Edge 里登录 Microsoft 365');
 
-      await runAgentTask({ emit, isStopped: () => stopped }, page, {
-        task: payload.task,
-        policy: payload.policy,
-        minIntervalMs: payload.minIntervalMs,
-        maxSteps: 6,
-        timeoutMs: 60000,
-        workspace: workspaceRoot,
-      });
+      await runAgentTask(
+        {
+          emit,
+          isStopped: () => stopped,
+          approve: (payload, key) => broker.request(payload, key),
+        },
+        page,
+        {
+          task: payload.task,
+          policy: payload.policy,
+          minIntervalMs: payload.minIntervalMs,
+          maxSteps: 6,
+          timeoutMs: 60000,
+          workspace: workspaceRoot,
+        },
+      );
       return { ok: true };
     } catch (err) {
       const message = (err as Error).message;
@@ -273,6 +291,12 @@ function registerIpc(): void {
 
   ipcMain.handle('agent:stop', () => {
     stopped = true;
+    broker.cancelAll();
     return { ok: true };
+  });
+
+  ipcMain.handle('agent:decision', (_evt, payload: { id: string; decision: ApprovalDecision }) => {
+    const ok = broker.resolve(payload.id, payload.decision);
+    return { ok };
   });
 }

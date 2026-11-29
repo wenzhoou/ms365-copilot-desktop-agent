@@ -30,8 +30,9 @@
         <label class="field">
           策略
           <select id="policy">
-            <option value="readonly">只读（拒绝写/删/进程/网络）</option>
-            <option value="allow">允许执行</option>
+            <option value="workspace" selected>工作区内可写（推荐）</option>
+            <option value="readonly">只读（拒一切写入）</option>
+            <option value="allow">完全放开</option>
           </select>
         </label>
         <label class="field">

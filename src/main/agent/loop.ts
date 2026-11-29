@@ -3,7 +3,8 @@
  * 每一步都往外发事件，界面据此实时渲染。
  */
 import { formatToolResult, runPowerShell } from './exec';
-import { checkCommand, PolicyName } from './policy';
+import { decide, PolicyName, Risk, sessionKey } from './policy';
+import type { ApprovalDecision } from './approval';
 import { analyzeCommand } from '../workspace';
 import { CopilotPage, extractProposal } from '../edge/page';
 
@@ -35,6 +36,11 @@ export interface RunOptions {
 export interface LoopContext {
   emit(event: AgentEvent): void;
   isStopped(): boolean;
+  /** 等待用户审批；超时或窗口消失都会返回 deny */
+  approve(
+    payload: { step: number; command: string; risk: Risk; rule?: string; reason: string; outside: string[]; dynamic: string[] },
+    key: string,
+  ): Promise<ApprovalDecision>;
 }
 
 const PREAMBLE = `接下来你当我的本地操作顾问。你没有直接访问我电脑的能力，但我会把你给的命令执行掉，并把结果贴回来。
@@ -118,13 +124,42 @@ export async function runAgentTask(ctx: LoopContext, page: CopilotPage, opts: Ru
         },
       });
 
-      const verdict = checkCommand(proposal.command, opts.policy);
-      if (!verdict.allowed) {
-        ctx.emit({ type: 'blocked', step, command: proposal.command, rule: verdict.rule ?? 'policy' });
+      const decision = decide(proposal.command, opts.policy, analysis);
+
+      if (decision.action === 'deny') {
+        ctx.emit({ type: 'blocked', step, command: proposal.command, rule: decision.reason });
         reply = await exchange(
-          `TOOL_RESULT: 被本地只读策略拒绝（命中规则 ${verdict.rule}）。本次没有执行。请换一种只读做法，或直接给 ANSWER:。`,
+          `TOOL_RESULT: 被本地策略拒绝（${decision.reason}）。本次没有执行。请换一种做法，或直接给 ANSWER:。`,
         );
         continue;
+      }
+
+      if (decision.action === 'ask') {
+        const key = sessionKey(decision);
+        const d = await ctx.approve(
+          {
+            step,
+            command: proposal.command,
+            risk: decision.risk,
+            rule: decision.rule,
+            reason: decision.reason,
+            outside: analysis.outside.map((h) => h.raw),
+            dynamic: analysis.dynamic.map((h) => h.raw),
+          },
+          key,
+        );
+        if (d === 'deny') {
+          ctx.emit({
+            type: 'blocked',
+            step,
+            command: proposal.command,
+            rule: `用户拒绝：${decision.reason}`,
+          });
+          reply = await exchange(
+            `TOOL_RESULT: 用户拒绝执行（原因：${decision.reason}）。请不要重复同一条命令；换一种范围更小的做法，或直接给 ANSWER:。`,
+          );
+          continue;
+        }
       }
 
       const result = await runPowerShell(proposal.command, { timeoutMs: opts.timeoutMs, cwd: opts.workspace });

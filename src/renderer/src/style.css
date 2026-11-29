@@ -287,6 +287,18 @@ input[type='number'] {
   color: var(--muted);
 }
 
+.card.approval {
+  border-left: 3px solid var(--warn);
+  background: #1c1a14;
+}
+
+.approval-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
 .hint {
   font-size: 12px;
   color: var(--muted);
