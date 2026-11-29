@@ -4,12 +4,18 @@
  */
 import { formatToolResult, runPowerShell } from './exec';
 import { checkCommand, PolicyName } from './policy';
+import { analyzeCommand } from '../workspace';
 import { CopilotPage, extractProposal } from '../edge/page';
 
 export type AgentEvent =
   | { type: 'status'; status: string; message?: string }
   | { type: 'assistant'; step: number; text: string }
-  | { type: 'command'; step: number; command: string }
+  | {
+      type: 'command';
+      step: number;
+      command: string;
+      analysis: { outside: string[]; dynamic: string[]; insideCount: number };
+    }
   | { type: 'blocked'; step: number; command: string; rule: string }
   | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
   | { type: 'answer'; text: string }
@@ -22,6 +28,8 @@ export interface RunOptions {
   minIntervalMs: number;
   maxSteps: number;
   timeoutMs: number;
+  /** 工作区根：命令的 cwd，也是越界判定的基准 */
+  workspace: string;
 }
 
 export interface LoopContext {
@@ -98,7 +106,17 @@ export async function runAgentTask(ctx: LoopContext, page: CopilotPage, opts: Ru
       }
       seen.set(key, step);
 
-      ctx.emit({ type: 'command', step, command: proposal.command });
+      const analysis = analyzeCommand(proposal.command, opts.workspace);
+      ctx.emit({
+        type: 'command',
+        step,
+        command: proposal.command,
+        analysis: {
+          outside: analysis.outside.map((h) => h.raw),
+          dynamic: analysis.dynamic.map((h) => h.raw),
+          insideCount: analysis.insideCount,
+        },
+      });
 
       const verdict = checkCommand(proposal.command, opts.policy);
       if (!verdict.allowed) {
@@ -109,7 +127,7 @@ export async function runAgentTask(ctx: LoopContext, page: CopilotPage, opts: Ru
         continue;
       }
 
-      const result = await runPowerShell(proposal.command, { timeoutMs: opts.timeoutMs });
+      const result = await runPowerShell(proposal.command, { timeoutMs: opts.timeoutMs, cwd: opts.workspace });
       ctx.emit({
         type: 'result',
         step,

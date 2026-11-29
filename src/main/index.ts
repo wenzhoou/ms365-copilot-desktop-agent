@@ -6,6 +6,7 @@ import { ensureEdge, portAlive, readPort } from './edge/launcher';
 import { CopilotPage } from './edge/page';
 import { AgentEvent, runAgentTask } from './agent/loop';
 import { PolicyName } from './agent/policy';
+import { ensureWorkspace, resolveWorkspace, writeConfig } from './workspace';
 
 // ---------------------------------------------------------------- 启动日志
 // 打包后的 GUI 程序没有控制台，出错就「什么都不显示」。
@@ -53,6 +54,23 @@ try {
 }
 
 const profileDir = edgeProfileDir(dataHome);
+
+let workspaceRoot: string;
+try {
+  const defaults = (() => {
+    try {
+      return app.getPath('documents');
+    } catch {
+      return dataHome.dir;
+    }
+  })();
+  const ws = resolveWorkspace(process.argv, dataHome.dir, defaults);
+  workspaceRoot = ensureWorkspace(ws.root);
+  logToFile(`workspace = ${workspaceRoot} (${ws.source})`);
+} catch (err) {
+  logToFile(`workspace 解析失败，退回数据目录: ${(err as Error).message}`);
+  workspaceRoot = ensureWorkspace(dataHome.dir);
+}
 
 // 注意：不覆盖 app.setPath('userData')。Chromium 自己的 profile 留在系统默认位置，
 // 免得因为目标目录的 ACL 导致渲染进程起不来（那会表现为「窗口不出现」）。
@@ -156,6 +174,7 @@ function registerIpc(): void {
   ipcMain.handle('app:info', () => ({
     dataHome,
     edgeProfile: profileDir,
+    workspace: workspaceRoot,
     versions: {
       app: app.getVersion(),
       electron: process.versions.electron,
@@ -166,6 +185,24 @@ function registerIpc(): void {
     platform: process.platform,
     portable: dataHome.source === 'portable',
   }));
+
+  ipcMain.handle('workspace:get', () => workspaceRoot);
+
+  ipcMain.handle('workspace:choose', async () => {
+    const options = {
+      title: '选择工作目录',
+      defaultPath: workspaceRoot,
+      properties: ['openDirectory', 'createDirectory'] as Array<'openDirectory' | 'createDirectory'>,
+    };
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || !result.filePaths[0]) return { ok: false, workspace: workspaceRoot };
+    workspaceRoot = ensureWorkspace(result.filePaths[0]);
+    writeConfig(dataHome.dir, { workspace: workspaceRoot });
+    logToFile(`workspace 改为 ${workspaceRoot}`);
+    return { ok: true, workspace: workspaceRoot };
+  });
 
   ipcMain.handle('app:open-data-dir', async () => shell.openPath(dataHome.dir));
 
@@ -214,6 +251,7 @@ function registerIpc(): void {
         minIntervalMs: payload.minIntervalMs,
         maxSteps: 6,
         timeoutMs: 60000,
+        workspace: workspaceRoot,
       });
       return { ok: true };
     } catch (err) {

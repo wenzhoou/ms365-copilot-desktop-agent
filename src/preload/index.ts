@@ -3,6 +3,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 export interface AppInfo {
   dataHome: { dir: string; source: string };
   edgeProfile: string;
+  workspace: string;
   versions: Record<'app' | 'electron' | 'chrome' | 'node', string>;
   locale: string;
   platform: string;
@@ -20,7 +21,7 @@ export interface EdgeStatus {
 export type AgentEvent =
   | { type: 'status'; status: string; message?: string }
   | { type: 'assistant'; step: number; text: string }
-  | { type: 'command'; step: number; command: string }
+  | { type: 'command'; step: number; command: string; analysis: { outside: string[]; dynamic: string[]; insideCount: number } }
   | { type: 'blocked'; step: number; command: string; rule: string }
   | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
   | { type: 'answer'; text: string }
@@ -30,6 +31,8 @@ export type AgentEvent =
 const api = {
   getInfo: (): Promise<AppInfo> => ipcRenderer.invoke('app:info'),
   openDataDir: (): Promise<void> => ipcRenderer.invoke('app:open-data-dir'),
+  getWorkspace: (): Promise<string> => ipcRenderer.invoke('workspace:get'),
+  chooseWorkspace: (): Promise<{ ok: boolean; workspace: string }> => ipcRenderer.invoke('workspace:choose'),
   edgeStatus: (): Promise<EdgeStatus> => ipcRenderer.invoke('edge:status'),
   edgeStart: (): Promise<EdgeStatus> => ipcRenderer.invoke('edge:start'),
   startAgent: (payload: { task: string; policy: 'readonly' | 'allow'; minIntervalMs: number }) =>

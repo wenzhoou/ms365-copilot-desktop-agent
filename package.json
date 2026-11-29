@@ -1,27 +1,27 @@
 {
-    "name":  "ms365-desktop-agent",
-    "version":  "0.2.2",
-    "private":  true,
-    "description":  "Desktop agent that drives Microsoft 365 Copilot in a real Edge instance over CDP (personal PoC).",
-    "main":  "./out/main/index.js",
-    "engines":  {
-                    "node":  "\u003e=22.12.0"
-                },
-    "scripts":  {
-                    "dev":  "electron-vite dev",
-                    "build":  "electron-vite build",
-                    "typecheck":  "tsc --noEmit -p tsconfig.node.json \u0026\u0026 tsc --noEmit -p tsconfig.web.json",
-                    "test":  "vitest run",
-                    "spike":  "node tools/spike/attach.mjs",
-                    "dist:win":  "electron-vite build \u0026\u0026 electron-builder --win --x64"
-                },
-    "devDependencies":  {
-                            "electron":  "^45.5.0",
-                            "electron-builder":  "^26.18.0",
-                            "electron-vite":  "^6.0.0",
-                            "typescript":  "^7.0.2",
-                            "vite":  "^8.4.0",
-                            "vitest":  "^5.1.2",
-                            "zod":  "^4.6.7"
-                        }
+  "name": "ms365-desktop-agent",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Desktop agent that drives Microsoft 365 Copilot in a real Edge instance over CDP (personal PoC).",
+  "main": "./out/main/index.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "vitest run",
+    "spike": "node tools/spike/attach.mjs",
+    "dist:win": "electron-vite build && electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  }
 }

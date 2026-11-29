@@ -1,7 +1,7 @@
 type AgentEvent =
   | { type: 'status'; status: string; message?: string }
   | { type: 'assistant'; step: number; text: string }
-  | { type: 'command'; step: number; command: string }
+  | { type: 'command'; step: number; command: string; analysis?: { outside: string[]; dynamic: string[]; insideCount: number } }
   | { type: 'blocked'; step: number; command: string; rule: string }
   | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
   | { type: 'answer'; text: string }
@@ -19,6 +19,8 @@ const intervalEl = $<HTMLInputElement>('interval');
 const btnStart = $<HTMLButtonElement>('btn-start');
 const btnStop = $<HTMLButtonElement>('btn-stop');
 const btnEdge = $<HTMLButtonElement>('btn-edge');
+const wsPath = $('ws-path');
+const btnWs = $<HTMLButtonElement>('btn-ws');
 
 let running = false;
 
@@ -76,9 +78,31 @@ function renderEvent(e: AgentEvent): void {
     case 'assistant':
       card('assistant', `第 ${e.step + 1} 步 · Copilot 回复`, e.text);
       break;
-    case 'command':
-      card('command', `第 ${e.step + 1} 步 · 要执行的命令`, e.command);
+    case 'command': {
+      const wrap = document.createElement('div');
+      const pre = document.createElement('pre');
+      pre.className = 'card-body';
+      pre.textContent = e.command;
+      wrap.appendChild(pre);
+
+      const a = e.analysis;
+      if (a) {
+        const note = document.createElement('div');
+        note.className = 'analysis';
+        if (a.outside.length) {
+          note.classList.add('warn');
+          note.textContent = `⚠ 工作区外路径 ${a.outside.length} 处：${a.outside.join('   ·   ')}`;
+        } else if (a.dynamic.length) {
+          note.textContent = `工作区内；另有 ${a.dynamic.length} 处路径含环境变量，静态判断不了`;
+        } else {
+          note.textContent = `工作区内（${a.insideCount} 个路径）`;
+        }
+        wrap.appendChild(note);
+      }
+
+      card('command', `第 ${e.step + 1} 步 · 要执行的命令`, wrap);
       break;
+    }
     case 'blocked':
       card('blocked', `第 ${e.step + 1} 步 · 已拦截`, `${e.rule}\n\n${e.command}`);
       break;
@@ -167,10 +191,21 @@ btnStop.addEventListener('click', () => {
 
 $('btn-data').addEventListener('click', () => void window.agent.openDataDir());
 
+btnWs.addEventListener('click', async () => {
+  const res = await window.agent.chooseWorkspace();
+  if (res.ok) {
+    wsPath.textContent = res.workspace;
+    wsPath.title = res.workspace;
+    card('status', '工作目录已切换', res.workspace);
+  }
+});
+
 window.agent.onAgentEvent(renderEvent);
 
 void (async () => {
   const info = await window.agent.getInfo();
+  wsPath.textContent = info.workspace;
+  wsPath.title = info.workspace;
   subtitle.textContent = `数据目录：${info.dataHome.dir}`;
   await refreshEdge();
 })();
