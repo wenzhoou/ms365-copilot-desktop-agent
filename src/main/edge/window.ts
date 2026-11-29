@@ -103,7 +103,7 @@ function buildScript(opts: {
     `  exit 0`,
     `}`,
     `switch (${q(action)}) {`,
-    `  'snap'    { [void][EdgeWin32]::ShowWindow($hwnd, ${SW_RESTORE}); [void][EdgeWin32]::MoveWindow($hwnd, ${x}, ${y}, ${w}, ${h}, $true) }`,
+    `  'snap'    { [void][EdgeWin32]::ShowWindow($hwnd, ${SW_RESTORE}); [void][EdgeWin32]::MoveWindow($hwnd, ${x}, ${y}, ${w}, ${h}, $true); [void][EdgeWin32]::SetForegroundWindow($hwnd) }`,
     `  'hide'    { [void][EdgeWin32]::ShowWindow($hwnd, ${SW_MINIMIZE}) }`,
     `  'show'    { [void][EdgeWin32]::ShowWindow($hwnd, ${SW_RESTORE}); [void][EdgeWin32]::SetForegroundWindow($hwnd) }`,
     `  'restore' { [void][EdgeWin32]::ShowWindow($hwnd, ${SW_RESTORE}) }`,

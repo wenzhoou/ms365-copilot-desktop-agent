@@ -7,62 +7,77 @@
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
-    <main class="app">
-      <header class="topbar">
+    <div class="app">
+      <aside class="sidebar">
         <div class="brand">
-          <div class="logo">M365</div>
-          <div>
-            <h1>Copilot 桌面代理</h1>
-            <p id="subtitle" class="subtitle">尚未连接浏览器</p>
+          <span class="logo">M365</span>
+          <span class="brand-text">Copilot 桌面代理</span>
+        </div>
+
+        <div class="side-group">
+          <div class="side-label">工作目录</div>
+          <div class="ws-row">
+            <code id="ws-path" class="ws-path" title="—">—</code>
+            <button id="btn-ws" class="btn tiny">更改</button>
           </div>
         </div>
-        <div id="status" class="pill idle">空闲</div>
-      </header>
 
-      <section class="workspace-bar">
-        <span class="ws-label">工作目录</span>
-        <code id="ws-path" class="ws-path">—</code>
-        <button id="btn-ws" class="btn ghost">更改</button>
-      </section>
-
-      <section class="controls">
-        <button id="btn-edge" class="btn">启动 / 连接浏览器</button>
-        <button id="btn-snap" class="btn ghost" title="应用占左半边，Copilot 占右半边">并排贴靠</button>
-        <button id="btn-toggle-edge" class="btn ghost">收起 Copilot</button>
-        <label class="field">
-          策略
-          <select id="policy">
-            <option value="workspace" selected>工作区内可写（推荐）</option>
-            <option value="readonly">只读（拒一切写入）</option>
-            <option value="allow">完全放开</option>
-          </select>
-        </label>
-        <label class="field">
-          最小间隔
-          <input id="interval" type="number" min="3" max="60" step="1" value="7" />
-          <span class="unit">秒</span>
-        </label>
-        <button id="btn-data" class="btn ghost">数据目录</button>
-      </section>
-
-      <section class="task">
-        <textarea
-          id="task"
-          rows="3"
-          placeholder="给 Copilot 一个任务，例如：统计 C:\...\tools\spike 下所有 .mjs 文件一共多少行"
-        ></textarea>
-        <div class="task-actions">
-          <button id="btn-start" class="btn primary">开始</button>
-          <button id="btn-stop" class="btn danger" disabled>停止</button>
+        <div class="side-group">
+          <div class="side-label">运行设置</div>
+          <label class="field">
+            策略
+            <select id="policy">
+              <option value="workspace" selected>工作区内可写</option>
+              <option value="readonly">只读（拒一切写入）</option>
+              <option value="allow">完全放开</option>
+            </select>
+          </label>
+          <label class="field">
+            最小间隔
+            <span class="inline">
+              <input id="interval" type="number" min="3" max="60" step="1" value="7" />
+              <span class="unit">秒</span>
+            </span>
+          </label>
         </div>
-      </section>
 
-      <section id="log" class="log"></section>
+        <div class="side-group">
+          <div class="side-label">浏览器</div>
+          <button id="btn-edge" class="btn wide">启动 / 连接浏览器</button>
+          <button id="btn-snap" class="btn wide ghost" title="应用占左半边，Copilot 占右半边并置前">并排贴靠</button>
+          <button id="btn-toggle-edge" class="btn wide ghost">收起 Copilot</button>
+        </div>
 
-      <footer class="hint">
-        提示：首次使用请先在浏览器里登录 Microsoft 365；登录态存在独立 profile 里，换机器要重新登录。
-      </footer>
-    </main>
+        <div class="side-foot">
+          <button id="btn-data" class="btn tiny ghost">数据目录</button>
+          <p class="side-hint">首次使用需在浏览器里登录 Microsoft 365；登录态存在独立 profile 里。</p>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <div class="topbar-text">
+            <h1>工作台</h1>
+            <p id="subtitle" class="subtitle">尚未连接浏览器</p>
+          </div>
+          <div id="status" class="pill idle">空闲</div>
+        </header>
+
+        <section id="log" class="stream"></section>
+
+        <section class="composer">
+          <textarea
+            id="task"
+            rows="2"
+            placeholder="给 Copilot 一个任务，例如：统计这个目录下所有 .mjs 文件一共多少行"
+          ></textarea>
+          <div class="composer-actions">
+            <button id="btn-start" class="btn primary">开始</button>
+            <button id="btn-stop" class="btn danger" disabled>停止</button>
+          </div>
+        </section>
+      </main>
+    </div>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

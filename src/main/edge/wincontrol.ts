@@ -45,6 +45,15 @@ async function copilotTargetId(port: number): Promise<string> {
   return hit.id;
 }
 
+/** 让目标标签页/窗口到最前。activateTarget 是浏览器级的，不需要页面会话。 */
+async function activate(client: Awaited<ReturnType<typeof connectCdp>>, targetId: string): Promise<void> {
+  try {
+    await client.send('Target.activateTarget', { targetId }, 3000);
+  } catch {
+    // 少数情况下被前台窗口锁拒绝；位置已经改好了，不因为这个失败
+  }
+}
+
 export async function controlWindowViaCdp(
   port: number,
   action: WindowAction,
@@ -72,6 +81,8 @@ export async function controlWindowViaCdp(
         { windowId, bounds: { left: place.x, top: place.y, width: place.width, height: place.height } },
         5000,
       );
+      // 只改位置不激活窗口的话，用户看着像「没反应」——把目标窗口提到最前
+      await activate(client, targetId);
     } else if (action === 'hide') {
       await client.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'minimized' } }, 5000);
     } else if (action === 'show') {
