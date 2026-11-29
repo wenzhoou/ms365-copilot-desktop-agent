@@ -19,8 +19,12 @@ export interface PluginContext {
   readonly name: string;
   readonly dir: string;
   log(message: string): void;
-  /** 发一张自定义卡片到消息流 */
-  card(kind: string, payload: unknown, title?: string): void;
+  /**
+   * 发一张自定义卡片到消息流。
+   * inline = true 时不单独占一张卡，而是作为一行小字贴到最近一张结论卡的右侧
+   * （结算、统计这类「看一眼就行」的信息用这个，别抢正文的注意力）。
+   */
+  card(kind: string, payload: unknown, title?: string, opts?: { inline?: boolean }): void;
   addRule(kind: RuleKind, pattern: string, label: string): void;
   addReadHead(name: string): void;
   ipc(channel: string, handler: (...args: never[]) => unknown): void;
@@ -55,9 +59,9 @@ export function createPluginContext(name: string, dir: string, bridge: HostBridg
     name,
     dir,
     log: (message) => bridge.log(name, message),
-    card(kind, payload, title) {
+    card(kind, payload, title, opts) {
       // 带上插件名：界面按插件单独开关卡片，也方便出问题时定位来源
-      bridge.emit({ type: 'custom', kind, title, payload, plugin: name });
+      bridge.emit({ type: 'custom', kind, title, payload, inline: opts?.inline === true, plugin: name });
     },
     addRule(kind, pattern, label) {
       addRule(kind, pattern, `[${name}] ${label}`);

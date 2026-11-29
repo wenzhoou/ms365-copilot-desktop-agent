@@ -25,7 +25,7 @@ export type AgentEvent =
   | { type: 'blocked'; step: number; command: string; rule: string }
   | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
   | { type: 'answer'; text: string; raw?: boolean }
-  | { type: 'custom'; kind: string; title?: string; payload?: unknown; plugin?: string }
+  | { type: 'custom'; kind: string; title?: string; payload?: unknown; inline?: boolean; plugin?: string }
   | { type: 'error'; message: string }
   | { type: 'done'; steps: number; sends: number };
 

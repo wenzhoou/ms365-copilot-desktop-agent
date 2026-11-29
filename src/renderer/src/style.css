@@ -458,11 +458,32 @@ body {
 }
 
 .card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  justify-content: space-between;
   margin-bottom: 7px;
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--caption);
+}
+
+/**
+ * 内联卡片（插件 ctx.card(..., { inline: true })）：
+ * 贴在结论卡标题行的右端，一眼看过就行，别抢正文。
+ */
+.settle {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--caption);
+  opacity: 0.85;
+  white-space: nowrap;
 }
 
 .card-body {
@@ -493,9 +514,25 @@ body {
   border-color: var(--border2);
 }
 
+/* 任务和结论是每一轮真正要读的东西：正文字体、更大更亮 */
+.card.task .card-body {
+  font-family: var(--font-text);
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text);
+}
+
 .card.answer {
   background: linear-gradient(180deg, rgba(86, 134, 254, 0.1), rgba(86, 134, 254, 0.03));
   border-color: rgba(86, 134, 254, 0.34);
+}
+
+.card.answer .card-body {
+  font-family: var(--font-text);
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--text);
+  font-weight: 450;
 }
 
 .card.answer .card-head {

@@ -24,7 +24,7 @@ export type AgentEvent =
   | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
   | { type: 'answer'; text: string; raw?: boolean }
   /** 插件发来的自定义卡片 */
-  | { type: 'custom'; kind: string; title?: string; payload?: unknown }
+  | { type: 'custom'; kind: string; title?: string; payload?: unknown; inline?: boolean }
   | { type: 'error'; message: string }
   | { type: 'done'; steps: number; sends: number };
 

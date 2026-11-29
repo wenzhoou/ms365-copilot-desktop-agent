@@ -48,7 +48,9 @@ module.exports = {
           seconds: seconds,
           tokens: tokens,
         },
-        ok ? '本轮结算' : '本轮中断'
+        ok ? '本轮结算' : '本轮中断',
+        // 不单独占一张卡：贴到结论卡标题右侧那一行小字里
+        { inline: true }
       );
       reset();
     }
@@ -82,44 +84,17 @@ const STEP_SUMMARY_RENDERER = `/**
  */
 export function activate(ui) {
   ui.registerCard('run-summary', function (payload) {
-    var box = document.createElement('div');
-
-    var grid = document.createElement('div');
-    grid.style.display = 'flex';
-    grid.style.flexWrap = 'wrap';
-    grid.style.gap = '18px';
-
-    var stats = [
-      ['轮数', String(payload.turns)],
-      ['工具调用', String(payload.tools) + ' 次'],
-      ['耗时', String(payload.seconds) + ' 秒'],
-      ['≈ token', String(payload.tokens)],
+    // 一行小字就够：任务本身和结论才是主角
+    var line = document.createElement('span');
+    var parts = [
+      String(payload.turns) + ' 轮',
+      String(payload.tools) + ' 次调用',
+      String(payload.seconds) + ' 秒',
+      '≈' + String(payload.tokens) + ' token',
     ];
-
-    for (var i = 0; i < stats.length; i++) {
-      var cell = document.createElement('div');
-      cell.style.display = 'flex';
-      cell.style.flexDirection = 'column';
-      cell.style.gap = '2px';
-
-      var label = document.createElement('span');
-      label.style.fontSize = '10.5px';
-      label.style.color = 'rgb(129,133,140)';
-      label.textContent = stats[i][0];
-
-      var value = document.createElement('span');
-      value.style.fontSize = '16px';
-      value.style.fontWeight = '600';
-      value.style.color = payload.ok ? 'rgb(249,250,251)' : 'rgb(242,90,90)';
-      value.textContent = stats[i][1];
-
-      cell.appendChild(label);
-      cell.appendChild(value);
-      grid.appendChild(cell);
-    }
-
-    box.appendChild(grid);
-    return box;
+    line.textContent = parts.join(' · ');
+    if (!payload.ok) line.style.color = 'rgb(242,90,90)';
+    return line;
   });
 }
 
@@ -147,8 +122,8 @@ export const EXAMPLE_PLUGINS: ExamplePlugin[] = [
       'plugin.json': JSON.stringify(
         {
           name: 'step-summary',
-          version: '0.2.0',
-          description: '一个任务跑完，汇总轮数 / 工具调用 / 耗时 / 大致 token（演示自定义卡片）',
+          version: '0.3.0',
+          description: '一个任务跑完，把轮数 / 工具调用 / 耗时 / 大致 token 贴到结论卡右侧一行（演示内联卡片）',
           main: 'main.cjs',
           renderer: 'renderer.mjs',
         },

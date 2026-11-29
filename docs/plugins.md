@@ -56,7 +56,7 @@ module.exports = {
 |---|---|
 | `ctx.name` / `ctx.dir` | 插件名、插件目录绝对路径 |
 | `ctx.log(msg)` | 写进启动日志（`logs\startup.log`），前缀 `plugin/<name>` |
-| `ctx.card(kind, payload, title?)` | 往消息流发一张自定义卡片，`kind` 会和渲染层注册的名字对应 |
+| `ctx.card(kind, payload, title?, opts?)` | 往消息流发一张自定义卡片，`kind` 会和渲染层注册的名字对应；`opts.inline = true` 时不占一张卡，而是贴到最近一张结论卡标题右侧的一行小字里 |
 | `ctx.addRule('danger'\|'write', 正则字符串, 标签)` | 追加一条分级规则；**只能加，删不掉核心规则** |
 | `ctx.addReadHead('命令名')` | 把一个命令头加入只读白名单（慎用） |
 | `ctx.ipc(channel, handler)` | 注册 IPC，实际通道名是 `plugin:<name>:<channel>`，卸载时自动 removeHandler |

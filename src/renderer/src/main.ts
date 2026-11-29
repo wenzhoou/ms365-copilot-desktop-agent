@@ -20,7 +20,7 @@ type AgentEvent =
   | { type: 'blocked'; step: number; command: string; rule: string }
   | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
   | { type: 'answer'; text: string; raw?: boolean }
-  | { type: 'custom'; kind: string; title?: string; payload?: unknown; plugin?: string }
+  | { type: 'custom'; kind: string; title?: string; payload?: unknown; inline?: boolean; plugin?: string }
   | { type: 'error'; message: string }
   | { type: 'done'; steps: number; sends: number };
 
@@ -195,6 +195,38 @@ function card(kind: string, title: string, body?: string | Node, where: Where = 
   return el;
 }
 
+/**
+ * 内联卡片：贴到最近一张结论卡的标题右侧。
+ * 没有结论卡（比如任务中断）就贴到本轮末尾，再不行才退回一张普通卡片。
+ * 结算、统计这类「一眼看过」的信息走这条，别单独占一张卡抢注意力。
+ */
+function appendInline(body: Node | string, title: string): void {
+  const host = chatHost();
+  // 只在「最后一轮」里找，别把中断的结算贴到上一轮的结论上
+  const turn = host.querySelector('.turn:last-child');
+  const scope: Element = turn ?? host;
+  const answers = scope.querySelectorAll('.card.answer');
+  const target: Element | null =
+    answers.length > 0
+      ? answers[answers.length - 1]
+      : (scope.querySelector('.card.error') ?? scope.querySelector('.card.task') ?? turn);
+
+  if (!target) {
+    card('custom', title || '插件卡片', body);
+    return;
+  }
+
+  const line = document.createElement('span');
+  line.className = 'settle';
+  if (title) line.title = title;
+  if (typeof body === 'string') line.textContent = body;
+  else line.append(body);
+
+  const head = target.querySelector('.card-head');
+  (head ?? target).appendChild(line);
+  host.scrollTop = host.scrollHeight;
+}
+
 function clearLog(): void {
   logEl.replaceChildren();
   traceEl.replaceChildren();
@@ -273,6 +305,10 @@ function renderEvent(e: AgentEvent): void {
         }
       } else {
         body = JSON.stringify(e.payload ?? {}, null, 2);
+      }
+      if (e.inline) {
+        appendInline(body, e.title ?? '');
+        break;
       }
       card('custom', e.title ?? `插件卡片 · ${e.kind}`, body);
       break;
