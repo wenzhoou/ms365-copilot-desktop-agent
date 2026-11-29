@@ -4,7 +4,7 @@ type AgentEvent =
   | { type: 'command'; step: number; command: string; analysis?: { outside: string[]; dynamic: string[]; insideCount: number } }
   | { type: 'blocked'; step: number; command: string; rule: string }
   | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
-  | { type: 'answer'; text: string }
+  | { type: 'answer'; text: string; raw?: boolean }
   | { type: 'error'; message: string }
   | { type: 'done'; steps: number; sends: number };
 
@@ -23,6 +23,7 @@ const wsPath = $('ws-path');
 const btnWs = $<HTMLButtonElement>('btn-ws');
 
 let running = false;
+let stopping = false;
 
 function setStatus(text: string, kind: 'idle' | 'busy' | 'ok' | 'err' = 'idle'): void {
   statusEl.textContent = text;
@@ -69,6 +70,7 @@ function renderEvent(e: AgentEvent): void {
       if (e.status === 'running') setStatus(e.message ?? '运行中', 'busy');
       else if (e.status === 'stopped') {
         setStatus('已停止', 'idle');
+        setRunning(false);
         card('status', '已停止', e.message ?? '');
       } else {
         setStatus('启动中', 'busy');
@@ -114,8 +116,8 @@ function renderEvent(e: AgentEvent): void {
       break;
     }
     case 'answer':
-      card('answer', '最终结论', e.text);
-      setStatus('完成', 'ok');
+      card('answer', e.raw ? 'Copilot 的回复（未按 ANSWER: 格式）' : '最终结论', e.text);
+      setStatus(e.raw ? '已回复' : '完成', e.raw ? 'idle' : 'ok');
       break;
     case 'error':
       card('error', '出错了', e.message);
@@ -224,6 +226,7 @@ btnStart.addEventListener('click', async () => {
     return;
   }
   clearLog();
+  stopping = false;
   setRunning(true);
   setStatus('运行中', 'busy');
   card('status', '任务', task);
@@ -233,15 +236,23 @@ btnStart.addEventListener('click', async () => {
     policy: policyEl.value as 'readonly' | 'workspace' | 'allow',
     minIntervalMs: Math.max(3, Number(intervalEl.value) || 7) * 1000,
   });
+
+  // 无论成功失败都要把按钮放回去，否则会卡在「正在停止…」
+  setRunning(false);
   if (!res.ok) {
-    setStatus('失败', 'err');
-    setRunning(false);
+    if (stopping || /停止/.test(res.error ?? '')) setStatus('已停止', 'idle');
+    else setStatus('失败', 'err');
+  } else if (stopping) {
+    setStatus('已停止', 'idle');
   }
+  stopping = false;
 });
 
 btnStop.addEventListener('click', () => {
+  stopping = true;
   void window.agent.stopAgent();
   setStatus('正在停止…', 'busy');
+  btnStop.disabled = true;
 });
 
 $('btn-data').addEventListener('click', () => void window.agent.openDataDir());

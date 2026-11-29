@@ -19,7 +19,7 @@ export type AgentEvent =
     }
   | { type: 'blocked'; step: number; command: string; rule: string }
   | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
-  | { type: 'answer'; text: string }
+  | { type: 'answer'; text: string; raw?: boolean }
   | { type: 'error'; message: string }
   | { type: 'done'; steps: number; sends: number };
 
@@ -64,7 +64,11 @@ export async function runAgentTask(ctx: LoopContext, page: CopilotPage, opts: Ru
     if (ctx.isStopped()) throw new Error('已手动停止');
     await page.send(text, { minIntervalMs: opts.minIntervalMs });
     sends++;
-    const { text: reply, timedOut } = await page.waitReply({ timeoutMs: 90000 });
+    const { text: reply, timedOut, aborted } = await page.waitReply({
+      timeoutMs: 90000,
+      shouldAbort: () => ctx.isStopped(),
+    });
+    if (aborted || ctx.isStopped()) throw new Error('已手动停止');
     if (timedOut && !reply) throw new Error('等待回复超时');
     return reply;
   };
@@ -177,7 +181,18 @@ export async function runAgentTask(ctx: LoopContext, page: CopilotPage, opts: Ru
       continue;
     }
 
-    ctx.emit({ type: 'error', message: `模型没有按约定输出命令：${reply.slice(0, 200)}` });
+    if (proposal.kind === 'other') {
+      // 模型没按 ANSWER: 约定，但确实说了话（例如反问、澄清）——
+      // 当成最终回复交给你，而不是中断整个任务。
+      ctx.emit({ type: 'answer', text: proposal.body, raw: true });
+      ctx.emit({ type: 'done', steps: step, sends });
+      return;
+    }
+
+    ctx.emit({
+      type: 'error',
+      message: `模型没有给出可执行内容：${reply.slice(0, 200) || '(空回复)'}`,
+    });
     return;
   }
 

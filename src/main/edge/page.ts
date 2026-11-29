@@ -276,7 +276,15 @@ export class CopilotPage {
   }
 
   /** 结束信号：停止按钮不可见 + 正文 2.5s 不变（loading 节点会常驻，不能用它） */
-  async waitReply({ timeoutMs = 90000, settleMs = 2500 } = {}): Promise<{ text: string; timedOut?: boolean }> {
+  async waitReply({
+    timeoutMs = 90000,
+    settleMs = 2500,
+    shouldAbort,
+  }: { timeoutMs?: number; settleMs?: number; shouldAbort?: () => boolean } = {}): Promise<{
+    text: string;
+    timedOut?: boolean;
+    aborted?: boolean;
+  }> {
     const started = Date.now();
     let lastText = '';
     let lastChange = Date.now();
@@ -286,6 +294,7 @@ export class CopilotPage {
       if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; })()`;
 
     while (Date.now() - started < timeoutMs) {
+      if (shouldAbort?.()) return { text: lastText, aborted: true };
       await sleep(700);
       polls++;
       const [text, stopping] = await Promise.all([
