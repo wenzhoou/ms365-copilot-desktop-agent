@@ -20,6 +20,14 @@
         </div>
 
         <div class="side-group">
+          <div class="side-label">浏览器</div>
+          <button id="btn-edge" class="btn wide"></button>
+          <button id="btn-snap" class="btn wide ghost" title="应用占左半边，Copilot 占右半边并置前"></button>
+          <button id="btn-toggle-edge" class="btn wide ghost"></button>
+          <p id="edge-state" class="side-note">浏览器未连接</p>
+        </div>
+
+        <div class="side-group">
           <div class="side-label">工作目录</div>
           <div class="ws-row">
             <code id="ws-path" class="ws-path" title="—">—</code>
@@ -27,27 +35,19 @@
           </div>
         </div>
 
-        <div class="side-group">
-          <div class="side-label">浏览器</div>
-          <button id="btn-edge" class="btn wide"></button>
-          <button id="btn-snap" class="btn wide ghost" title="应用占左半边，Copilot 占右半边并置前"></button>
-          <button id="btn-toggle-edge" class="btn wide ghost"></button>
-        </div>
-
-        <div class="side-group">
+        <div class="side-group grow">
           <div class="side-label">会话</div>
           <div id="session-list" class="session-list"></div>
         </div>
 
-        <div class="side-group">
+        <div class="side-foot">
           <div class="side-label">插件</div>
           <div id="plugin-list" class="plugin-list"></div>
-          <button id="btn-plugin-dir" class="btn tiny ghost"></button>
-        </div>
-
-        <div class="side-foot">
-          <button id="btn-data" class="btn tiny ghost"></button>
-          <p class="side-hint">首次使用需在浏览器里登录 Microsoft 365；登录态存在独立 profile 里。</p>
+          <div class="foot-row">
+            <button id="btn-plugin-dir" class="btn tiny ghost"></button>
+            <button id="btn-data" class="btn tiny ghost"></button>
+          </div>
+          <p id="data-path" class="side-hint" title="数据目录">—</p>
         </div>
       </aside>
 

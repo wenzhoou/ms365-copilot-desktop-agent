@@ -24,6 +24,8 @@ win:
 
 portable:
   artifactName: ${productName}-portable-${version}.${ext}
+  # 解压期间就显示启动图：这时 Electron 还没启动，是唯一能盖住「双击后黑屏」的时机
+  splashImage: build/splash.bmp
 
 compression: normal
 npmRebuild: false

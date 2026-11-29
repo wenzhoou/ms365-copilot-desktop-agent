@@ -46,7 +46,8 @@ const cardUi = {
 };
 
 const statusEl = $('status');
-const subtitle = $('subtitle');
+const dataPathEl = $('data-path');
+const edgeStateEl = $('edge-state');
 const logEl = $('log');
 const traceEl = $('trace');
 const historyEl = $('history');
@@ -349,11 +350,11 @@ function renderApproval(req: {
 async function refreshEdge(): Promise<void> {
   const st = await window.agent.edgeStatus();
   if (!st.ready) {
-    subtitle.textContent = '浏览器未连接 —— 点上面「启动 / 连接浏览器」';
+    edgeStateEl.textContent = '浏览器未连接 —— 点上面那个按钮启动';
     setStatus('未连接', 'idle');
     return;
   }
-  subtitle.textContent = st.signedIn ? `已连接（端口 ${st.port}）` : `已连接，但还没登录（端口 ${st.port}）`;
+  edgeStateEl.textContent = st.signedIn ? `已连接（端口 ${st.port}）` : `已连接，还没登录（端口 ${st.port}）`;
   setStatus(st.signedIn ? '就绪' : '待登录', st.signedIn ? 'ok' : 'busy');
 }
 
@@ -605,11 +606,24 @@ let sessions: Session[] = [];
 let currentSessionId = '';
 /** 非空 = 正在历史 tab 里回看旧会话 */
 let viewingId: string | null = null;
+/** 历史 tab 一次最多铺多少个会话，太多了滚动会卡 */
+const MAX_HISTORY_SESSIONS = 10;
 
 function fmtTime(iso: string): string {
   const d = new Date(iso);
   const pad = (n: number): string => String(n).padStart(2, '0');
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** 跨天的历史要带日期，光看时分分不清 */
+function fmtDate(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  const today = new Date();
+  const sameDay =
+    d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && d.getDate() === today.getDate();
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return sameDay ? time : `${d.getMonth() + 1}/${d.getDate()} ${time}`;
 }
 
 function empty(text: string): HTMLElement {
@@ -642,11 +656,17 @@ function renderSessions(): void {
 
     row.append(name, meta);
     row.addEventListener('click', () => {
-      if (s.id === currentSessionId) viewingId = null;
-      else viewingId = s.id;
-      renderSessions();
-      renderHistory();
-      showTab('history');
+      if (s.id === currentSessionId) {
+        // 回到当前会话：看对话，而不是看历史列表
+        viewingId = null;
+        renderSessions();
+        showTab('chat');
+      } else {
+        viewingId = s.id;
+        renderSessions();
+        renderHistory();
+        showTab('history');
+      }
     });
     sessionListEl.appendChild(row);
   }
@@ -654,38 +674,90 @@ function renderSessions(): void {
 
 function renderHistory(): void {
   historyEl.replaceChildren();
-  const target = viewingId ? sessions.find((s) => s.id === viewingId) : sessions.find((s) => s.id === currentSessionId);
-  if (!target) {
+
+  // 回看某个旧会话：只显示它
+  if (viewingId) {
+    const target = sessions.find((s) => s.id === viewingId);
+    if (!target) {
+      historyEl.appendChild(empty('这个会话已经不在了'));
+      return;
+    }
+    renderSessionBlock(target, false);
+    return;
+  }
+
+  // 否则按更新时间列出全部会话，当前会话排在最前且高亮
+  if (sessions.length === 0) {
     historyEl.appendChild(empty('还没有历史记录'));
     return;
   }
+  const shown = sessions.slice(0, MAX_HISTORY_SESSIONS);
+  for (const s of shown) renderSessionBlock(s, s.id === currentSessionId);
+  const hidden = sessions.length - shown.length;
+  if (hidden > 0) historyEl.appendChild(empty(`还有 ${hidden} 个更早的会话，左侧列表里都能翻到`));
+  historyEl.scrollTop = 0;
+}
+
+function renderSessionBlock(s: Session, current: boolean): void {
+  const block = document.createElement('section');
+  block.className = `history-session${current ? ' current' : ''}`;
 
   const head = document.createElement('div');
   head.className = 'history-head';
-  head.textContent = `${target.title} · ${target.tasks.length} 条任务${viewingId ? '（回看中）' : ''}`;
-  historyEl.appendChild(head);
+  const title = document.createElement('span');
+  title.textContent = s.title;
+  const meta = document.createElement('span');
+  meta.className = 'history-meta';
+  meta.textContent = `${s.tasks.length} 条 · ${fmtDate(s.updatedAt)}${current ? ' · 当前会话' : ''}`;
+  head.append(title, meta);
+  block.appendChild(head);
 
-  if (target.tasks.length === 0) {
-    historyEl.appendChild(empty('这个会话还没有任务'));
-    return;
-  }
+  if (s.tasks.length === 0) block.appendChild(empty('这个会话还没有任务'));
 
-  target.tasks.forEach((t, i) => {
+  s.tasks.forEach((t, i) => {
     const wrap = document.createElement('div');
     wrap.className = 'history-item';
 
-    const title = document.createElement('div');
-    title.className = 'history-task';
-    title.textContent = `${i + 1}. ${t.task}`;
+    const label = document.createElement('div');
+    label.className = 'history-task';
+    label.textContent = `${i + 1}. ${t.task}`;
 
     const ans = document.createElement('pre');
     ans.className = 'card-body';
-    ans.textContent = t.answer ?? '（没有结论）';
+    ans.textContent = t.answer ?? '（没有结论：上次被停止或中断）';
 
-    wrap.append(title, ans);
-    historyEl.appendChild(wrap);
+    wrap.append(label, ans);
+    block.appendChild(wrap);
   });
-  historyEl.scrollTop = historyEl.scrollHeight;
+
+  historyEl.appendChild(block);
+}
+
+/**
+ * 启动时把上次会话铺回「当前会话」。
+ * 只铺最近 MAX_CHAT_TURNS 轮——更早的在「历史」里，不然一开窗就是一屏旧内容。
+ */
+function restoreChat(session: Session): void {
+  logEl.replaceChildren();
+  turns.length = 0;
+  currentTurn = null;
+
+  const shown = session.tasks.slice(-MAX_CHAT_TURNS);
+  const hidden = session.tasks.length - shown.length;
+
+  if (hidden > 0) {
+    card('status', '更早的任务', `这个会话还有 ${hidden} 条更早的任务，切到「历史」能看到全部。`);
+  }
+  for (const t of shown) {
+    beginTurn(t.task);
+    if (t.answer) card('answer', '结论', t.answer);
+    else card('status', '没有结论', '这条任务上次没收尾（被停止或中断）。');
+    endTurn();
+  }
+  if (shown.length === 0) {
+    card('status', '新会话', '这里还是空的，给 Copilot 一个任务试试。');
+  }
+  logEl.scrollTop = logEl.scrollHeight;
 }
 
 tabChat.addEventListener('click', () => showTab('chat'));
@@ -713,7 +785,8 @@ void (async () => {
     const info = await window.agent.getInfo();
     wsPath.textContent = info.workspace;
     wsPath.title = info.workspace;
-    subtitle.textContent = `数据目录：${info.dataHome.dir}`;
+    dataPathEl.textContent = `数据目录 ${info.dataHome.dir}`;
+    dataPathEl.title = `数据目录：${info.dataHome.dir}`;
     await refreshEdge();
     cardPrefs = await window.agent.pluginCardPrefs();
     await refreshPlugins();
@@ -722,6 +795,8 @@ void (async () => {
     const current = await window.agent.sessionsCurrent();
     currentSessionId = current.id;
     renderSessions();
+    // 恢复上次的对话与历史：不然一开窗是空的，还以为记录没了
+    restoreChat(current);
     renderHistory();
     await refreshSession();
     // 浏览器已在跑的话，顺手读一下它的窗口状态，把「收起/显示」按钮文案对齐

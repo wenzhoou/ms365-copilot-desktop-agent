@@ -104,32 +104,41 @@ if (!app.requestSingleInstanceLock()) {
 
 function bootstrap(): void {
   /**
-   * 启动屏：便携版要先解压到临时目录，Electron 起来要一两秒，
-   * 这段时间不显示任何东西会让人以为没启动。这里先弹一个极小的无边框窗口，
-   * 主窗口 ready-to-show 后再关掉它。
+   * 启动屏。便携版双击后要先解压（这段由打包器自己的 splash 盖住），
+   * 然后是 Electron 启动的这一两秒——这里接着弹一个同样尺寸、同样版式的
+   * 无边框窗口，视觉上是连续的，不会出现空白窗口。
    */
   const createSplash = (): BrowserWindow => {
     const splash = new BrowserWindow({
-      width: 320,
-      height: 180,
+      width: 480,
+      height: 300,
       frame: false,
       resizable: false,
       movable: true,
       skipTaskbar: true,
       alwaysOnTop: true,
+      center: true,
       backgroundColor: '#151517',
       webPreferences: { sandbox: true },
     });
     const html = `<!doctype html><html><head><meta charset="utf-8"><style>
-      html,body{margin:0;height:100%;background:#151517;color:#d3d3d6;
-        font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
-        display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
-      .logo{width:52px;height:52px;border-radius:12px;background:#f9fafb;color:#101011;
-        display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;
+      html,body{margin:0;height:100%;background:#151517;color:#f9fafb;
+        font-family:-apple-system,"Segoe UI","Microsoft YaHei","MS Gothic",sans-serif;
+        display:flex;flex-direction:column;align-items:center;justify-content:center;
+        border:1px solid #2c2c2e;box-sizing:border-box}
+      .logo{width:56px;height:56px;border-radius:2px;background:#f9fafb;color:#101011;
+        display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;
         animation:pulse 1.4s ease-in-out infinite}
-      .txt{font-size:12.5px;color:#81858c}
+      .title{margin-top:22px;font-size:17px;letter-spacing:.01em}
+      .sub{margin-top:8px;font-size:13px;color:#adb2b8}
+      .cap{margin-top:26px;font-size:11px;color:#81858c}
       @keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
-    </style></head><body><div class="logo">M365</div><div class="txt">正在启动…</div></body></html>`;
+    </style></head><body>
+      <div class="logo">M365</div>
+      <div class="title">Copilot Desktop Agent</div>
+      <div class="sub">正在启动，请稍候…</div>
+      <div class="cap">starting up</div>
+    </body></html>`;
     void splash.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
     return splash;
   };
@@ -150,7 +159,8 @@ function bootstrap(): void {
       height: 760,
       minWidth: 900,
       minHeight: 600,
-      show: true,
+      // 先不显示：让启动屏一直顶到界面能画出来为止，别闪一个空窗口
+      show: false,
       autoHideMenuBar: true,
       backgroundColor: '#0f1216',
       webPreferences: {
@@ -191,9 +201,14 @@ function bootstrap(): void {
       void mainWindow.loadFile(file);
     }
 
-    // 主窗口一能画出来就收启动屏
+    // 主窗口一能画出来就显示，并收掉启动屏
     mainWindow.once('ready-to-show', () => {
       logToFile('ready-to-show');
+      try {
+        mainWindow?.show();
+      } catch {
+        /* ignore */
+      }
       try {
         splash?.close();
       } catch {

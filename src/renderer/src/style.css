@@ -117,11 +117,12 @@ body {
 .sidebar {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   padding: 18px 16px;
   background: var(--layer1);
   border-right: 1px solid var(--border1);
-  overflow-y: auto;
+  /* 整栏不滚：让「会话」自己滚，插件和数据目录钉在左下角 */
+  overflow: hidden;
 }
 
 .brand {
@@ -129,6 +130,7 @@ body {
   align-items: center;
   gap: 10px;
   padding: 2px 2px 4px;
+  flex-shrink: 0;
 }
 
 .logo {
@@ -283,6 +285,13 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+/** 会话列表吃掉中间所有高度，自己滚动 */
+.side-group.grow {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .side-label {
@@ -315,18 +324,38 @@ body {
 }
 
 .side-foot {
-  margin-top: auto;
+  flex-shrink: 0;
   padding-top: 12px;
   border-top: 1px solid var(--border1);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+}
+
+.foot-row {
+  display: flex;
+  gap: 6px;
+}
+
+.foot-row .btn {
+  flex: 1;
+  justify-content: center;
 }
 
 .side-hint {
   margin: 0;
-  font-size: 11px;
-  line-height: 1.6;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-note {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.5;
   color: var(--caption);
 }
 
@@ -547,12 +576,40 @@ body {
 
 /* ---------------------------------------------------------------- 历史 tab */
 
+.history-session {
+  margin-bottom: 18px;
+  padding-left: 10px;
+  border-left: 2px solid transparent;
+}
+
+.history-session.current {
+  border-left-color: var(--accent);
+}
+
 .history-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
   margin-bottom: 10px;
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--caption);
+}
+
+.history-head > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-meta {
+  flex-shrink: 0;
+  font-weight: 400;
+  color: var(--caption);
+  opacity: 0.8;
 }
 
 .history-item {
@@ -665,8 +722,14 @@ body {
   gap: 4px;
 }
 
+/* 插件装多了别把左下角顶爆 */
+.plugin-list {
+  max-height: 132px;
+  overflow-y: auto;
+}
+
 .session-list {
-  max-height: 220px;
+  min-height: 0;
   overflow-y: auto;
 }
 
