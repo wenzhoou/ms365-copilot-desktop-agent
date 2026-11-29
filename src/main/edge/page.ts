@@ -85,7 +85,22 @@ export class CopilotPage {
     const page = targets.find((t) => t.type === 'page' && /(m365|copilot)\.cloud\.microsoft/.test(t.url));
     if (!page) throw new Error('没有找到 Copilot 页面，请先在浏览器里打开并登录');
     const client = await connectCdp(page.webSocketDebuggerUrl);
-    return new CopilotPage(client, { ...DEFAULT_PACING, ...pacing });
+    const instance = new CopilotPage(client, { ...DEFAULT_PACING, ...pacing });
+    await instance.enableFocusEmulation();
+    return instance;
+  }
+
+  /**
+   * 让页面「始终认为自己有焦点」。
+   * Windows 下窗口被最小化/收起时，渲染进程会失去焦点，剪贴板粘贴这类
+   * 依赖焦点的操作会失败（实测 EAgent 也是这么解决的）。失败不影响主流程。
+   */
+  private async enableFocusEmulation(): Promise<void> {
+    try {
+      await this.client.send('Emulation.setFocusEmulationEnabled', { enabled: true }, 5000);
+    } catch {
+      /* 老版本浏览器没有这个命令，忽略 */
+    }
   }
 
   close(): void {

@@ -4,9 +4,12 @@
  */
 import { formatToolResult, runPowerShell } from './exec';
 import { decide, PolicyName, Risk, sessionKey } from './policy';
+import { planDelivery } from './result-delivery';
 import type { ApprovalDecision } from './approval';
 import { analyzeCommand } from '../workspace';
 import { CopilotPage, extractProposal } from '../edge/page';
+import fs from 'node:fs';
+import path from 'node:path';
 
 export type AgentEvent =
   | { type: 'status'; status: string; message?: string }
@@ -56,6 +59,27 @@ function clip(text: string, max: number): string {
   const head = Math.floor(max * 0.62);
   const tail = Math.floor(max * 0.3);
   return `${text.slice(0, head)}\n…（中间省略 ${text.length - head - tail} 字符）…\n${text.slice(-tail)}`;
+}
+
+/** 结果落盘目录（相对工作区）：放在区内，模型读它才不会触发越界审批 */
+export const RESULT_DIR = '.agent-results';
+
+/** 把执行结果交给模型：短就贴回，长就落盘成文件让它自己读 */
+function deliverResult(workspace: string, step: number, text: string): string {
+  const rel = path.join(RESULT_DIR, `tool-${step + 1}.txt`);
+  const plan = planDelivery(text, { filePath: rel });
+  if (plan.mode === 'file' && plan.fileText !== undefined) {
+    try {
+      const abs = path.join(workspace, rel);
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      // PowerShell 5.1 的 Get-Content 靠 BOM 猜编码，没有 BOM 中文会乱码
+      fs.writeFileSync(abs, `\uFEFF${plan.fileText}`, 'utf8');
+    } catch {
+      // 写不进去就退回直接粘贴：宁可变慢，也别把结果丢了
+      return clip(text, 3000);
+    }
+  }
+  return plan.payload;
 }
 
 export async function runAgentTask(ctx: LoopContext, page: CopilotPage, opts: RunOptions): Promise<void> {
@@ -177,7 +201,7 @@ export async function runAgentTask(ctx: LoopContext, page: CopilotPage, opts: Ru
         output: result.output,
       });
 
-      reply = await exchange(clip(formatToolResult(result), 3000));
+      reply = await exchange(deliverResult(opts.workspace, step, formatToolResult(result)));
       continue;
     }
 

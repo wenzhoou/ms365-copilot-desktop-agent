@@ -70,6 +70,8 @@ export async function ensureEdge(profileDir: string, { timeoutMs = 30000 } = {})
     '--remote-allow-origins=*',
     '--no-first-run',
     '--no-default-browser-check',
+    // 少一个「我是被自动化驱动的」特征
+    '--disable-blink-features=AutomationControlled',
     // 关掉后台节流：窗口被最小化/收起时，Chromium 默认会把渲染和定时器降频，
     // 导致「收起 Copilot」之后注入文本、等回复都变得不可靠。
     '--disable-background-timer-throttling',
