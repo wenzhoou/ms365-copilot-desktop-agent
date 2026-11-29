@@ -119,6 +119,23 @@ export class CopilotPage {
     return (await evaluate(this.client, 'location.href')) as string;
   }
 
+  /**
+   * 开一个新会话：把当前标签页导航回 /chat，等输入框重新出现。
+   * 页面上的旧对话会消失——这正是「新会话」该有的效果。
+   */
+  async newConversation(): Promise<void> {
+    await this.client.send('Page.navigate', { url: 'https://m365.cloud.microsoft/chat' }, 15000);
+    for (let i = 0; i < 40; i++) {
+      await sleep(500);
+      try {
+        if (await this.ready()) return;
+      } catch {
+        /* 导航过程中取不到 DOM，继续等 */
+      }
+    }
+    throw new Error('新会话没打开：页面一直没就绪，可能被登录页拦住了');
+  }
+
   private get composerExpr(): string {
     return `(document.querySelector('${SELECTORS.composer}') || ${SELECTORS.composerFallback})`;
   }

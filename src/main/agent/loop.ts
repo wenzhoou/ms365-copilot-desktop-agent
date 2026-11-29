@@ -36,6 +36,8 @@ export interface RunOptions {
   timeoutMs: number;
   /** 工作区根：命令的 cwd，也是越界判定的基准 */
   workspace: string;
+  /** 同一会话里的第一个任务才需要重新注入协议；后续任务直接发任务 */
+  injectProtocol: boolean;
 }
 
 export interface LoopContext {
@@ -100,8 +102,10 @@ export async function runAgentTask(ctx: LoopContext, page: CopilotPage, opts: Ru
     return reply;
   };
 
-  ctx.emit({ type: 'status', status: 'running', message: '注入协议…' });
-  await exchange(`${PREAMBLE}\n6. 命令的当前目录是 ${opts.workspace}，尽量只在这个目录里操作。`);
+  if (opts.injectProtocol) {
+    ctx.emit({ type: 'status', status: 'running', message: '注入协议…' });
+    await exchange(`${PREAMBLE}\n6. 命令的当前目录是 ${opts.workspace}，尽量只在这个目录里操作。`);
+  }
 
   ctx.emit({ type: 'status', status: 'running', message: '发送任务…' });
   let reply = await exchange(opts.task);

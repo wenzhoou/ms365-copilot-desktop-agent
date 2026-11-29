@@ -5,7 +5,7 @@ export type AgentEvent =
   | { type: 'blocked'; step: number; command: string; rule: string }
   | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
   | { type: 'answer'; text: string; raw?: boolean }
-  | { type: 'custom'; kind: string; title?: string; payload?: unknown }
+  | { type: 'custom'; kind: string; title?: string; payload?: unknown; plugin?: string }
   | { type: 'error'; message: string }
   | { type: 'done'; steps: number; sends: number };
 
@@ -63,6 +63,10 @@ export interface AgentApi {
   pluginReload(name: string): Promise<{ ok: boolean; info?: PluginInfo; error?: string }>;
   pluginOpenDir(): Promise<{ ok: boolean; dir?: string }>;
   pluginRenderers(): Promise<Record<string, string>>;
+  pluginCardPrefs(): Promise<Record<string, boolean>>;
+  pluginSetCard(name: string, enabled: boolean): Promise<{ ok: boolean }>;
+  newSession(): Promise<{ ok: boolean; error?: string }>;
+  sessionStatus(): Promise<{ protocolInjected: boolean; running: boolean }>;
   startAgent(payload: { task: string; policy: 'readonly' | 'workspace' | 'allow'; minIntervalMs: number }): Promise<{ ok: boolean; error?: string }>;
   stopAgent(): Promise<{ ok: boolean }>;
   decide(id: string, decision: 'once' | 'session' | 'deny'): Promise<{ ok: boolean }>;

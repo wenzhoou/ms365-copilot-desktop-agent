@@ -5,7 +5,7 @@ type AgentEvent =
   | { type: 'blocked'; step: number; command: string; rule: string }
   | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
   | { type: 'answer'; text: string; raw?: boolean }
-  | { type: 'custom'; kind: string; title?: string; payload?: unknown }
+  | { type: 'custom'; kind: string; title?: string; payload?: unknown; plugin?: string }
   | { type: 'error'; message: string }
   | { type: 'done'; steps: number; sends: number };
 
@@ -33,6 +33,7 @@ const cardUi = {
 const statusEl = $('status');
 const subtitle = $('subtitle');
 const logEl = $('log');
+const traceEl = $('trace');
 const taskEl = $<HTMLTextAreaElement>('task');
 const policyEl = $<HTMLSelectElement>('policy');
 const intervalEl = $<HTMLInputElement>('interval');
@@ -47,6 +48,11 @@ const wsPath = $('ws-path');
 const btnWs = $<HTMLButtonElement>('btn-ws');
 const pluginListEl = $('plugin-list');
 const btnPluginDir = $<HTMLButtonElement>('btn-plugin-dir');
+const sessionBadge = $('session-badge');
+const btnNewSession = $<HTMLButtonElement>('btn-new-session');
+const btnTrace = $<HTMLButtonElement>('btn-trace');
+/** 插件名 → 是否显示它的卡片（默认显示） */
+let cardPrefs: Record<string, boolean> = {};
 
 let running = false;
 let stopping = false;
@@ -65,7 +71,10 @@ function setRunning(value: boolean): void {
   btnEdge.disabled = value;
 }
 
-function card(kind: string, title: string, body?: string | Node): HTMLElement {
+/** 卡片落到哪一栏：chat = 任务与结论（简洁），trace = 执行细节 */
+type Where = 'chat' | 'trace';
+
+function card(kind: string, title: string, body?: string | Node, where: Where = 'chat'): HTMLElement {
   const el = document.createElement('article');
   el.className = `card ${kind}`;
 
@@ -83,13 +92,15 @@ function card(kind: string, title: string, body?: string | Node): HTMLElement {
     el.appendChild(body);
   }
 
-  logEl.appendChild(el);
-  logEl.scrollTop = logEl.scrollHeight;
+  const host = where === 'trace' ? traceEl : logEl;
+  host.appendChild(el);
+  host.scrollTop = host.scrollHeight;
   return el;
 }
 
 function clearLog(): void {
   logEl.replaceChildren();
+  traceEl.replaceChildren();
 }
 
 function renderEvent(e: AgentEvent): void {
@@ -106,7 +117,7 @@ function renderEvent(e: AgentEvent): void {
       }
       break;
     case 'assistant':
-      card('assistant', `第 ${e.step + 1} 步 · Copilot 回复`, e.text);
+      card('assistant', `第 ${e.step + 1} 步 · Copilot 回复`, e.text, 'trace');
       break;
     case 'command': {
       const wrap = document.createElement('div');
@@ -130,25 +141,27 @@ function renderEvent(e: AgentEvent): void {
         wrap.appendChild(note);
       }
 
-      card('command', `第 ${e.step + 1} 步 · 要执行的命令`, wrap);
+      card('command', `第 ${e.step + 1} 步 · 要执行的命令`, wrap, 'trace');
       break;
     }
     case 'blocked':
-      card('blocked', `第 ${e.step + 1} 步 · 已拦截`, `${e.rule}\n\n${e.command}`);
+      card('blocked', `第 ${e.step + 1} 步 · 已拦截`, `${e.rule}\n\n${e.command}`, 'trace');
       break;
     case 'result': {
       const head = e.ok
         ? `第 ${e.step + 1} 步 · 执行成功（${e.elapsedMs}ms）`
         : `第 ${e.step + 1} 步 · 执行失败（exit=${e.exitCode}，${e.errCount} 条错误）`;
-      card(e.ok ? 'result-ok' : 'result-err', head, e.output || '(无输出)');
+      card(e.ok ? 'result-ok' : 'result-err', head, e.output || '(无输出)', 'trace');
       break;
     }
     case 'answer':
       lastAnswerRaw = Boolean(e.raw);
-      card('answer', e.raw ? 'Copilot 的回复（未按 ANSWER: 格式）' : '最终结论', e.text);
+      card('answer', e.raw ? 'Copilot 的回复（未按 ANSWER: 格式）' : '结论', e.text);
       setStatus(e.raw ? '已回复' : '完成', e.raw ? 'idle' : 'ok');
       break;
     case 'custom': {
+      // 插件卡片可以在侧栏单独关掉；关掉的一律不显示
+      if (e.plugin && cardPrefs[e.plugin] === false) break;
       const render = cardRenderers.get(e.kind);
       let body: Node | string;
       if (render) {
@@ -170,7 +183,7 @@ function renderEvent(e: AgentEvent): void {
     case 'done':
       if (lastAnswerRaw) setStatus('已回复', 'idle');
       else setStatus('完成', 'ok');
-      card('status', '回合结束', `共 ${e.steps + 1} 步，${e.sends} 次发送`);
+      card('status', '回合结束', `共 ${e.steps + 1} 步，${e.sends} 次发送`, 'trace');
       setRunning(false);
       break;
   }
@@ -342,17 +355,26 @@ btnWs.addEventListener('click', async () => {
 // ---------------------------------------------------------------- 插件
 
 async function loadPluginCards(): Promise<void> {
-  const sources = await window.agent.pluginRenderers();
-  for (const [name, code] of Object.entries(sources)) {
-    try {
-      const blob = new Blob([code], { type: 'text/javascript' });
-      const url = URL.createObjectURL(blob);
-      const mod = (await import(/* @vite-ignore */ url)) as { activate?: (ui: typeof cardUi) => void };
-      mod.activate?.(cardUi);
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      card('error', `插件 ${name} 的卡片加载失败`, (err as Error).message);
+  // 插件是异步加载的，界面可能比它先起来：空的话重试几次再放弃
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const sources = await window.agent.pluginRenderers();
+    const names = Object.keys(sources);
+    if (names.length === 0) {
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 400));
+      continue;
     }
+    for (const [name, code] of Object.entries(sources)) {
+      try {
+        const blob = new Blob([code], { type: 'text/javascript' });
+        const url = URL.createObjectURL(blob);
+        const mod = (await import(/* @vite-ignore */ url)) as { activate?: (ui: typeof cardUi) => void };
+        mod.activate?.(cardUi);
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        card('error', `插件 ${name} 的卡片加载失败`, (err as Error).message, 'trace');
+      }
+    }
+    return;
   }
 }
 
@@ -394,10 +416,61 @@ async function refreshPlugins(): Promise<void> {
       }
     });
 
-    row.append(name, tag, btn);
+    if (p.hasRenderer) {
+      const label = document.createElement('label');
+      label.className = 'plugin-toggle';
+      label.title = '显示 / 隐藏这个插件发的卡片';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = cardPrefs[p.name] !== false;
+      cb.addEventListener('change', async () => {
+        cardPrefs[p.name] = cb.checked;
+        await window.agent.pluginSetCard(p.name, cb.checked);
+      });
+      label.append(cb);
+      row.append(name, tag, label, btn);
+    } else {
+      row.append(name, tag, btn);
+    }
     pluginListEl.appendChild(row);
   }
 }
+
+// ---------------------------------------------------------------- 会话与面板
+
+async function refreshSession(): Promise<void> {
+  try {
+    const st = await window.agent.sessionStatus();
+    sessionBadge.textContent = st.protocolInjected ? '同一会话' : '新会话';
+    sessionBadge.className = `badge ${st.protocolInjected ? 'on' : ''}`;
+  } catch {
+    /* ignore */
+  }
+}
+
+let traceVisible = true;
+
+btnTrace.addEventListener('click', () => {
+  traceVisible = !traceVisible;
+  document.body.classList.toggle('hide-trace', !traceVisible);
+  btnTrace.classList.toggle('active', traceVisible);
+});
+
+btnNewSession.addEventListener('click', async () => {
+  btnNewSession.disabled = true;
+  try {
+    const res = await window.agent.newSession();
+    if (!res.ok) {
+      card('error', '开新会话失败', res.error ?? '未知错误');
+      return;
+    }
+    clearLog();
+    card('status', '新会话', '轨迹已清空；下个任务会重新注入操作规则。');
+    await refreshSession();
+  } finally {
+    btnNewSession.disabled = false;
+  }
+});
 
 // ---------------------------------------------------------------- 启动
 
@@ -412,8 +485,10 @@ void (async () => {
   wsPath.title = info.workspace;
   subtitle.textContent = `数据目录：${info.dataHome.dir}`;
   await refreshEdge();
+  cardPrefs = await window.agent.pluginCardPrefs();
   await refreshPlugins();
   await loadPluginCards();
+  await refreshSession();
   // 浏览器已在跑的话，顺手读一下它的窗口状态，把「收起/显示」按钮文案对齐
   try {
     const w = await window.agent.edgeWindow('status');

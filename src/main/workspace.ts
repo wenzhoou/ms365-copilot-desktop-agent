@@ -15,6 +15,8 @@ export interface Workspace {
 
 export interface Config {
   workspace?: string;
+  /** 插件名 → 是否显示它的自定义卡片（缺省 = 显示） */
+  pluginCards?: Record<string, boolean>;
 }
 
 export function configPath(dataHome: string): string {

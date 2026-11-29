@@ -25,7 +25,7 @@ export type AgentEvent =
   | { type: 'blocked'; step: number; command: string; rule: string }
   | { type: 'result'; step: number; ok: boolean; exitCode: number; errCount: number; elapsedMs: number; output: string }
   | { type: 'answer'; text: string; raw?: boolean }
-  | { type: 'custom'; kind: string; title?: string; payload?: unknown }
+  | { type: 'custom'; kind: string; title?: string; payload?: unknown; plugin?: string }
   | { type: 'error'; message: string }
   | { type: 'done'; steps: number; sends: number };
 
@@ -77,6 +77,12 @@ const api = {
     ipcRenderer.invoke('plugins:reload', name),
   pluginOpenDir: (): Promise<{ ok: boolean; dir?: string }> => ipcRenderer.invoke('plugins:open-dir'),
   pluginRenderers: (): Promise<Record<string, string>> => ipcRenderer.invoke('plugins:renderers'),
+  pluginCardPrefs: (): Promise<Record<string, boolean>> => ipcRenderer.invoke('plugins:card-prefs'),
+  pluginSetCard: (name: string, enabled: boolean): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('plugins:set-card', { name, enabled }),
+  newSession: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('session:new'),
+  sessionStatus: (): Promise<{ protocolInjected: boolean; running: boolean }> =>
+    ipcRenderer.invoke('session:status'),
   startAgent: (payload: { task: string; policy: 'readonly' | 'workspace' | 'allow'; minIntervalMs: number }) =>
     ipcRenderer.invoke('agent:start', payload),
   stopAgent: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('agent:stop'),

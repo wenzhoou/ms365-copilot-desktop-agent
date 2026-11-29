@@ -56,7 +56,8 @@ export function createPluginContext(name: string, dir: string, bridge: HostBridg
     dir,
     log: (message) => bridge.log(name, message),
     card(kind, payload, title) {
-      bridge.emit({ type: 'custom', kind, title, payload });
+      // 带上插件名：界面按插件单独开关卡片，也方便出问题时定位来源
+      bridge.emit({ type: 'custom', kind, title, payload, plugin: name });
     },
     addRule(kind, pattern, label) {
       addRule(kind, pattern, `[${name}] ${label}`);

@@ -11,7 +11,7 @@ import { CopilotPage } from './edge/page';
 import { AgentEvent, runAgentTask } from './agent/loop';
 import { PolicyName } from './agent/policy';
 import { ApprovalBroker, ApprovalDecision, ApprovalRequest } from './agent/approval';
-import { analyzeCommand, ensureWorkspace, resolveWorkspace, writeConfig } from './workspace';
+import { analyzeCommand, ensureWorkspace, readConfig, resolveWorkspace, writeConfig } from './workspace';
 
 // ---------------------------------------------------------------- 启动日志
 // 打包后的 GUI 程序没有控制台，出错就「什么都不显示」。
@@ -54,6 +54,8 @@ let pluginHost: PluginHost | null = null;
 let pluginDir = '';
 /** 最近一次事件，插件可以通过 ctx.state.lastEvent 读到 */
 let lastEvent: unknown;
+/** 当前 Copilot 会话里协议是否已经注入过（同一会话只在第一个任务时注入） */
+let protocolInjected = false;
 
 let dataHome: ReturnType<typeof resolveDataHome>;
 try {
@@ -213,7 +215,13 @@ async function initPlugins(): Promise<void> {
 
   pluginHost = new PluginHost(pluginDir, {
     // 插件的卡片只发给界面，不再回灌给插件自己，免得自激
-    emit: (event) => mainWindow?.webContents.send('agent:event', event),
+    emit: (event) => {
+      const custom = event as { type?: string; kind?: string; plugin?: string };
+      if (custom?.type === 'custom') {
+        logToFile(`卡片 → 界面: ${custom.plugin ?? '?'} / ${custom.kind ?? '?'}`);
+      }
+      mainWindow?.webContents.send('agent:event', event);
+    },
     log: (source, message) => logToFile(`plugin/${source}: ${message}`),
     state: () => ({ workspace: workspaceRoot, running, lastEvent }),
   });
@@ -281,6 +289,38 @@ function registerIpc(): void {
   });
 
   ipcMain.handle('plugins:renderers', (): Record<string, string> => pluginHost?.rendererSources() ?? {});
+
+  ipcMain.handle('plugins:card-prefs', (): Record<string, boolean> => readConfig(dataHome.dir).pluginCards ?? {});
+
+  ipcMain.handle('plugins:set-card', (_evt, payload: { name: string; enabled: boolean }) => {
+    const current = readConfig(dataHome.dir).pluginCards ?? {};
+    current[payload.name] = payload.enabled;
+    writeConfig(dataHome.dir, { pluginCards: current });
+    return { ok: true };
+  });
+
+  // ---------------------------------------------------------------- 会话
+  ipcMain.handle('session:new', async () => {
+    if (running) return { ok: false, error: '任务正在跑，先停止再开新会话' };
+    const port = readPort(profileDir);
+    if (!port || !(await portAlive(port))) return { ok: false, error: '浏览器没连上' };
+    try {
+      const fresh = await CopilotPage.attach(port);
+      try {
+        await fresh.newConversation();
+      } finally {
+        fresh.close();
+      }
+      protocolInjected = false;
+      logToFile('已开新会话（页面导航到 /chat）');
+      return { ok: true };
+    } catch (err) {
+      logToFile(`session:new 失败: ${(err as Error).message}`);
+      return { ok: false, error: (err as Error).message };
+    }
+  });
+
+  ipcMain.handle('session:status', () => ({ protocolInjected, running }));
 
   ipcMain.handle('edge:status', async () => {
     const port = readPort(profileDir);
@@ -422,8 +462,11 @@ function registerIpc(): void {
           maxSteps: 6,
           timeoutMs: 60000,
           workspace: workspaceRoot,
+          injectProtocol: !protocolInjected,
         },
       );
+      // 协议只在会话的第一个任务注入；跑成功就记住，下个任务直接发任务本身
+      protocolInjected = true;
       return { ok: true };
     } catch (err) {
       const message = (err as Error).message;

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeCommand, resolveWorkspace } from '../src/main/workspace';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { analyzeCommand, readConfig, resolveWorkspace, writeConfig } from '../src/main/workspace';
 
 const ROOT = 'C:\\work\\proj';
 
@@ -95,5 +98,20 @@ describe('resolveWorkspace', () => {
     const ws = resolveWorkspace(['--workspace=C:\\'], 'C:\\tmp\\dataHome', 'C:\\');
     expect(ws.source).toBe('arg');
     expect(ws.root).toBe('C:\\');
+  });
+});
+
+describe('配置读写', () => {
+  it('插件卡片开关能存能读', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'm365-cfg-'));
+    try {
+      expect(readConfig(home).pluginCards).toBeUndefined();
+      writeConfig(home, { pluginCards: { 'step-summary': false } });
+      expect(readConfig(home).pluginCards).toEqual({ 'step-summary': false });
+      writeConfig(home, { pluginCards: { 'step-summary': true } });
+      expect(readConfig(home).pluginCards).toEqual({ 'step-summary': true });
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
   });
 });
