@@ -50,6 +50,44 @@ describe('analyzeCommand', () => {
     const r = analyzeCommand(`Get-ChildItem 'C:\\work\\proj'`, ROOT);
     expect(r.outside).toHaveLength(0);
   });
+
+  // 回归：Copy-Item test.csv ..\ 曾经完全没被识别，导致越界复制静默执行
+  it('裸的 ..\\ 逃逸（不加引号）算 outside', () => {
+    const r = analyzeCommand('Copy-Item test.csv ..\\', ROOT);
+    expect(r.outside.map((h) => h.raw)).toEqual(['..\\']);
+    expect(r.outside[0].resolved).toBe('C:\\work');
+  });
+
+  it('裸的 .. 单独出现也算 outside', () => {
+    const r = analyzeCommand('Move-Item test.csv ..', ROOT);
+    expect(r.outside).toHaveLength(1);
+  });
+
+  it('多级逃逸 ..\\..\\ 抓得到', () => {
+    const r = analyzeCommand('Copy-Item a.txt ..\\..\\out', ROOT);
+    expect(r.outside.map((h) => h.raw)).toEqual(['..\\..\\out']);
+  });
+
+  it('-Destination=..\\ 这种写法也抓', () => {
+    const r = analyzeCommand('Copy-Item -Path a.txt -Destination=..\\', ROOT);
+    expect(r.outside).toHaveLength(1);
+  });
+
+  it('管道后、分号后的 .. 也能抓', () => {
+    expect(analyzeCommand('Copy-Item a.txt ..\\; Write-Output ok', ROOT).outside).toHaveLength(1);
+    expect(analyzeCommand('x | Copy-Item -Destination ..\\', ROOT).outside).toHaveLength(1);
+  });
+
+  it('范围表达式 1..5 不会被当成路径', () => {
+    const r = analyzeCommand('1..5 | ForEach-Object { $_ }', ROOT);
+    expect(r.hits).toHaveLength(0);
+  });
+
+  it('工作区内的相对路径不当作逃逸', () => {
+    const r = analyzeCommand('Copy-Item test.csv out\\test.csv', ROOT);
+    expect(r.hits).toHaveLength(0);
+    expect(r.outside).toHaveLength(0);
+  });
 });
 
 describe('resolveWorkspace', () => {

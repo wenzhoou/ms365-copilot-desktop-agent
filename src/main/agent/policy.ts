@@ -32,6 +32,11 @@ const DANGER: Array<[RegExp, string]> = [
   [/reg\s+(add|delete)|Set-ItemProperty\s+-Path\s+HKLM|New-ItemProperty/i, '注册表'],
   [/Set-ExecutionPolicy/i, '执行策略'],
   [/git\s+reset\s+--hard|git\s+clean\s+-[a-z]*f/i, 'git 破坏性操作'],
+  // 调用脚本/子进程 = 绕过本层的命令分析（脚本内容不会被检查）
+  [/(?:^|[;&|(]\s*)&\s*\S/i, '调用表达式/脚本'],
+  [/(?:^|[;|(]\s*)\.\s+[^\s&|;]+\.(?:ps1|bat|cmd|vbs|js|py)/i, 'dot-source 脚本'],
+  [/\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]*\s-(?:File|Command|EncodedCommand)\b/i, '调用脚本'],
+  [/\bcmd(?:\.exe)?\s+\/[ck]\b/i, '调用 cmd'],
 ];
 
 /** 写入原语：会改文件系统/仓库，但通常可控 */

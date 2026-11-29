@@ -24,6 +24,8 @@ const btnWs = $<HTMLButtonElement>('btn-ws');
 
 let running = false;
 let stopping = false;
+/** 上一次 answer 是不是「模型没按 ANSWER: 格式的普通回复」 */
+let lastAnswerRaw = false;
 
 function setStatus(text: string, kind: 'idle' | 'busy' | 'ok' | 'err' = 'idle'): void {
   statusEl.textContent = text;
@@ -116,6 +118,7 @@ function renderEvent(e: AgentEvent): void {
       break;
     }
     case 'answer':
+      lastAnswerRaw = Boolean(e.raw);
       card('answer', e.raw ? 'Copilot 的回复（未按 ANSWER: 格式）' : '最终结论', e.text);
       setStatus(e.raw ? '已回复' : '完成', e.raw ? 'idle' : 'ok');
       break;
@@ -124,7 +127,8 @@ function renderEvent(e: AgentEvent): void {
       setStatus('出错', 'err');
       break;
     case 'done':
-      setStatus('完成', 'ok');
+      if (lastAnswerRaw) setStatus('已回复', 'idle');
+      else setStatus('完成', 'ok');
       card('status', '回合结束', `共 ${e.steps + 1} 步，${e.sends} 次发送`);
       setRunning(false);
       break;

@@ -74,8 +74,23 @@ export interface CommandAnalysis {
 
 const ABS_WIN = /^[a-zA-Z]:[\\/]/;
 const UNC = /^\\\\[^\\]+\\/;
-const REL_ESCAPE = /^\.\.[\\/]/;
+/** 上级目录逃逸：..\x、../x、单独的 .. 也算 */
+const REL_ESCAPE = /^\.\.(?:[\\/]|$)/;
 const HAS_ENV = /%[A-Za-z_][A-Za-z0-9_]*%|\$env:/i;
+/**
+ * 运行时才算得出来的路径。只列「很可能跑出工作区」的写法：
+ *   Split-Path … -Parent（上一级）、[IO.Path]::、GetFullPath、$HOME。
+ * 不列 $PWD / Join-Path $PWD —— 每条命令的 cwd 就是工作区，这两个天然在区内。
+ */
+const DYNAMIC_EXPR =
+  /Split-Path\b(?=[^\n]*(?:-Parent|\\\.\.))|\[(?:System\.)?IO\.Path\]|GetFullPath(?:Name)?|\$HOME(?![\w])/i;
+
+/**
+ * 裸的 .. 逃逸（不加引号）。
+ * 前面必须是「分隔符」，否则会把 1..5、$a..$b 这类范围表达式当成路径。
+ */
+const BARE_ESCAPE =
+  /(?:^|[\s'"|;(,=])((?:\.\.[\\/])+(?:[^\s'"|;)]*)?|\.\.)(?=$|[\s'"|;),])/g;
 
 /** 粗筛：只有绝对路径和 ..\ 逃逸才值得关心，相对路径在 workspace 里天然安全 */
 function looksLikePath(value: string): boolean {
@@ -123,6 +138,19 @@ export function analyzeCommand(command: string, root: string): CommandAnalysis {
   const withoutQuoted = command.replace(/'[^']*'|"[^"]*"/g, ' ');
   for (const m of withoutQuoted.matchAll(/[a-zA-Z]:\\[^\s'"|;)]+/g)) {
     push(m[0]);
+  }
+  // 3) 裸的 .. 逃逸：Copy-Item test.csv ..\  这种不加引号的写法
+  for (const m of withoutQuoted.matchAll(BARE_ESCAPE)) {
+    push(m[1]);
+  }
+  // 4) 运行时算出来的路径（Split-Path -Parent / $HOME …），静态看不出来
+  if (DYNAMIC_EXPR.test(command) && !hits.some((h) => h.dynamic)) {
+    hits.push({
+      raw: '（运行时计算的路径：Split-Path -Parent / $HOME 等）',
+      resolved: null,
+      inside: true,
+      dynamic: true,
+    });
   }
 
   const outside = hits.filter((h) => !h.inside);
