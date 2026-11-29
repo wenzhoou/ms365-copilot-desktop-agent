@@ -84,4 +84,20 @@ describe('SessionStore', () => {
     expect(store.list()[0].id).toBe(fresh.id);
     expect(store.list().map((s) => s.id)).toContain(first.id);
   });
+
+  it('协议注入状态跟着会话走，重启后不再重复注入', () => {
+    const file = tmpFile();
+    const a = new SessionStore(file);
+    expect(a.current().protocolInjected).toBeFalsy();
+    a.addTask('第一个任务');
+    a.markProtocol();
+    expect(a.current().protocolInjected).toBe(true);
+
+    const b = new SessionStore(file);
+    expect(b.current().protocolInjected).toBe(true);
+    // 新会话是新的 Copilot 对话，得重新注入
+    const fresh = b.startNew();
+    expect(fresh.protocolInjected).toBeFalsy();
+    expect(b.get(a.current().id)?.protocolInjected).toBe(true);
+  });
 });

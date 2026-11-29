@@ -40,6 +40,23 @@ export function clean(text: string | null | undefined): string {
 
 const LANGS = /^(powershell|pwsh|ps1|ps|bash|sh|shell|cmd|bat|console|terminal)$/i;
 
+/** 「最后一条回复」的快照：条数 + 正文 */
+export interface ReplySnapshot {
+  count: number;
+  text: string;
+}
+
+/**
+ * 这一轮的回复有没有露头。
+ *
+ * 判据是「比发送前多了一条」或者「同一条的内容变了」。
+ * 只比正文会漏掉两种情况：新消息先以空正文出现（旧正文被顶掉要等它渲染）、
+ * 以及模型把两段话塞进同一条消息。所以条数也要比。
+ */
+export function isNewReply(snap: ReplySnapshot, base: ReplySnapshot): boolean {
+  return snap.count > base.count || snap.text !== base.text;
+}
+
 export type Proposal =
   | { kind: 'command'; lang: string | null; command: string }
   | { kind: 'answer'; body: string }
@@ -70,6 +87,8 @@ export function extractProposal(text: string): Proposal {
 export class CopilotPage {
   private lastSendAt = 0;
   private sendLog: number[] = [];
+  /** 最近一次 send 之前「最后一条回复」的快照，用来认出这一轮的新回复 */
+  private baseline: { count: number; text: string } | null = null;
 
   private constructor(
     private readonly client: CdpClient,
@@ -278,6 +297,11 @@ export class CopilotPage {
 
     const typed = clean((await evaluate(this.client, `${this.composerExpr}.innerText`)) as string);
 
+    // 发送前给「最后一条回复」拍张快照。waitReply 靠它判断这一轮有没有
+    // 真的来新回复——否则模型只回一句「好的，请给出任务」时，下一轮会在
+    // 新回复出现之前就把那条旧的当成答案，任务当场「完成」。
+    this.baseline = await this.readLast();
+
     const hasSend = (await evaluate(this.client, `!!(${SELECTORS.sendButton})`)) as boolean;
     if (hasSend) {
       const r = await this.centerOf(SELECTORS.sendButton);
@@ -293,55 +317,91 @@ export class CopilotPage {
     return { typed, usedButton: hasSend };
   }
 
-  private async readLastAssistant(): Promise<string> {
+  /**
+   * 读最后一条助手消息：条数 + 正文。
+   * 条数也要，因为「这一轮到底有没有新回复」只能靠它和发送前的快照比。
+   */
+  private async readLast(): Promise<{ count: number; text: string }> {
     const raw = (await evaluate(
       this.client,
       `(() => {
         const arts = [...document.querySelectorAll('${SELECTORS.assistant}')];
         const last = arts[arts.length - 1];
-        if (!last) return '';
-        const content = last.querySelector('.fai-CopilotMessage__content');
-        return (content ? content.innerText : last.innerText) || '';
+        const content = last ? last.querySelector('.fai-CopilotMessage__content') || last : null;
+        return JSON.stringify({ count: arts.length, text: (content && content.innerText) || '' });
       })()`,
     )) as string;
-    return clean(raw);
+    try {
+      const o = JSON.parse(raw || '{}') as { count?: number; text?: string };
+      return { count: Number(o.count) || 0, text: clean(o.text ?? '') };
+    } catch {
+      return { count: 0, text: clean(raw) };
+    }
   }
 
-  /** 结束信号：停止按钮不可见 + 正文 2.5s 不变（loading 节点会常驻，不能用它） */
+  /**
+   * 结束信号：停止按钮不可见 + 正文 2.5s 不变（loading 节点会常驻，不能用它）。
+   *
+   * 两个阶段：
+   *   ① 先等「这一轮的回复出现」——最后一条回复的条数或正文必须相对发送前的
+   *      快照变过；没变就一直等，绝不拿上一轮那条交差。
+   *   ② 出现了之后才开始判稳定。
+   * 少了①，凡是模型先回一句短话的场景（协议注入后的「请给出任务」）都会
+   * 在 2.5s 内把旧回复当成本轮答案，任务看上去「发出规则就中断了」。
+   */
   async waitReply({
     timeoutMs = 90000,
     settleMs = 2500,
     shouldAbort,
-  }: { timeoutMs?: number; settleMs?: number; shouldAbort?: () => boolean } = {}): Promise<{
-    text: string;
-    timedOut?: boolean;
-    aborted?: boolean;
-  }> {
-    const started = Date.now();
+    baseline,
+    onTick,
+  }: {
+    timeoutMs?: number;
+    settleMs?: number;
+    shouldAbort?: () => boolean;
+    /** 发送前的最后一条回复快照；不传就用 send() 记下的那份 */
+    baseline?: { count: number; text: string };
+    /** 每约 15 秒报一次已等待时长，界面用来看出「没卡死」 */
+    onTick?: (waitedMs: number) => void;
+  } = {}): Promise<{ text: string; timedOut?: boolean; stale?: boolean; aborted?: boolean }> {
+    const t0 = Date.now();
+    const base = baseline ?? this.baseline ?? { count: 0, text: '' };
     let lastText = '';
-    let lastChange = Date.now();
-    let polls = 0;
+    let lastChange = 0;
+    let lastTick = 0;
+    /** 这一轮的回复是否已经露头 */
+    let newReplySeen = false;
 
     const stopVisible = `(() => { const el = document.querySelector('${SELECTORS.stopButton}');
       if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; })()`;
 
-    while (Date.now() - started < timeoutMs) {
+    while (Date.now() - t0 < timeoutMs) {
       if (shouldAbort?.()) return { text: lastText, aborted: true };
       await sleep(700);
-      polls++;
-      const [text, stopping] = await Promise.all([
-        this.readLastAssistant(),
-        evaluate(this.client, stopVisible) as Promise<boolean>,
-      ]);
+      const [snap, stopping] = await Promise.all([this.readLast(), evaluate(this.client, stopVisible) as Promise<boolean>]);
 
-      if (text !== lastText) {
-        lastText = text;
+      if (onTick && Date.now() - t0 - lastTick >= 15000) {
+        lastTick = Date.now() - t0;
+        onTick(lastTick);
+      }
+
+      if (!newReplySeen) {
+        if (isNewReply(snap, base)) {
+          newReplySeen = true;
+          lastText = snap.text;
+          lastChange = Date.now();
+        }
+        continue;
+      }
+
+      if (snap.text !== lastText) {
+        lastText = snap.text;
         lastChange = Date.now();
         continue;
       }
       if (lastText && !stopping && Date.now() - lastChange >= settleMs) return { text: lastText };
-      if (polls > 20 && !lastText) break;
     }
-    return { text: lastText, timedOut: true };
+    // stale = 一直没等到新回复（消息大概率没送进 Copilot）
+    return { text: lastText, timedOut: true, stale: !newReplySeen };
   }
 }

@@ -38,11 +38,15 @@ export interface RunOptions {
   workspace: string;
   /** 同一会话里的第一个任务才需要重新注入协议；后续任务直接发任务 */
   injectProtocol: boolean;
+  /** 协议真的送进去了（哪怕任务随后失败，这个会话也不该再灌一遍） */
+  onProtocolInjected?: () => void;
 }
 
 export interface LoopContext {
   emit(event: AgentEvent): void;
   isStopped(): boolean;
+  /** 落到 startup.log，出问题时不用靠猜 */
+  log?(message: string): void;
   /** 等待用户审批；超时或窗口消失都会返回 deny */
   approve(
     payload: { step: number; command: string; risk: Risk; rule?: string; reason: string; outside: string[]; dynamic: string[] },
@@ -87,24 +91,41 @@ function deliverResult(workspace: string, step: number, text: string): string {
   return plan.payload;
 }
 
+/** 日志里一行放得下的摘要 */
+function oneLine(text: string, max: number): string {
+  const s = text.replace(/\s+/g, ' ').trim();
+  return s.length > max ? `${s.slice(0, max)}…` : s;
+}
+
 export async function runAgentTask(ctx: LoopContext, page: CopilotPage, opts: RunOptions): Promise<void> {
+  const log = (m: string) => ctx.log?.(m);
   let sends = 0;
   const exchange = async (text: string): Promise<string> => {
     if (ctx.isStopped()) throw new Error('已手动停止');
+    log(`→ 发送 ${text.length} 字：${oneLine(text, 90)}`);
     await page.send(text, { minIntervalMs: opts.minIntervalMs });
     sends++;
-    const { text: reply, timedOut, aborted } = await page.waitReply({
+    const { text: reply, timedOut, aborted, stale } = await page.waitReply({
       timeoutMs: 90000,
       shouldAbort: () => ctx.isStopped(),
+      onTick: (ms) => {
+        const s = Math.round(ms / 1000);
+        ctx.emit({ type: 'status', status: 'running', message: `等待 Copilot 回复（${s} 秒）…` });
+      },
     });
     if (aborted || ctx.isStopped()) throw new Error('已手动停止');
+    if (stale) throw new Error('发了消息但 90 秒没有新回复：Copilot 可能没收到，或页面卡住了');
     if (timedOut && !reply) throw new Error('等待回复超时');
+    log(`← 收到 ${reply.length} 字：${oneLine(reply, 120)}`);
     return reply;
   };
 
   if (opts.injectProtocol) {
     ctx.emit({ type: 'status', status: 'running', message: '注入协议…' });
-    await exchange(`${PREAMBLE}\n6. 命令的当前目录是 ${opts.workspace}，尽量只在这个目录里操作。`);
+    const ack = await exchange(`${PREAMBLE}\n6. 命令的当前目录是 ${opts.workspace}，尽量只在这个目录里操作。`);
+    // 送达到就算注入过：哪怕后面的任务失败，也别在同一个会话里重复灌一遍
+    opts.onProtocolInjected?.();
+    log(`协议注入完成，模型回应：${oneLine(ack, 80)}`);
   }
 
   ctx.emit({ type: 'status', status: 'running', message: '发送任务…' });
@@ -112,6 +133,8 @@ export async function runAgentTask(ctx: LoopContext, page: CopilotPage, opts: Ru
 
   const seen = new Map<string, number>();
   let repeats = 0;
+  /** 首轮「只回话不出命令」只纠正一次，避免死循环 */
+  let nudged = false;
   let step = 0;
 
   for (; step < opts.maxSteps; step++) {
@@ -130,6 +153,7 @@ export async function runAgentTask(ctx: LoopContext, page: CopilotPage, opts: Ru
     }
 
     if (proposal.kind === 'command') {
+      log(`第 ${step + 1} 步 · 待执行：${oneLine(proposal.command, 140)}`);
       const key = proposal.command.replace(/\s+/g, ' ').trim();
       const prev = seen.get(key);
       if (prev !== undefined) {
@@ -213,7 +237,18 @@ export async function runAgentTask(ctx: LoopContext, page: CopilotPage, opts: Ru
     }
 
     if (proposal.kind === 'other') {
-      // 模型没按 ANSWER: 约定，但确实说了话（例如反问、澄清）——
+      // 第一轮就「只回话、不给命令」：多半是模型还没把任务和协议对上
+      //（典型就是协议注入后它回一句「请给出任务」）。再点它一次，
+      // 而不是直接把这句当成任务结论收工。
+      if (!nudged) {
+        nudged = true;
+        log('首轮既没有命令也没有 ANSWER，重述任务一次');
+        ctx.emit({ type: 'status', status: 'running', message: '模型没接住任务，已重述一次…' });
+        reply = await exchange(`请按约定处理下面这个任务，只输出一个 \`\`\`powershell 代码块：\n${opts.task}`);
+        step--;
+        continue;
+      }
+      // 还是没按约定，但确实说了话（例如反问、澄清）——
       // 当成最终回复交给你，而不是中断整个任务。
       ctx.emit({ type: 'answer', text: proposal.body, raw: true });
       ctx.emit({ type: 'done', steps: step, sends });

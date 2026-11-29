@@ -55,8 +55,6 @@ let pluginHost: PluginHost | null = null;
 let pluginDir = '';
 /** 最近一次事件，插件可以通过 ctx.state.lastEvent 读到 */
 let lastEvent: unknown;
-/** 当前 Copilot 会话里协议是否已经注入过（同一会话只在第一个任务时注入） */
-let protocolInjected = false;
 
 let dataHome: ReturnType<typeof resolveDataHome>;
 try {
@@ -383,7 +381,6 @@ function registerIpc(): void {
       } finally {
         fresh.close();
       }
-      protocolInjected = false;
       const session = sessionStore.startNew();
       logToFile(`已开新会话 ${session.id}（页面导航到 /chat）`);
       sendSessionUpdate(session);
@@ -394,7 +391,10 @@ function registerIpc(): void {
     }
   });
 
-  ipcMain.handle('session:status', () => ({ protocolInjected, running }));
+  ipcMain.handle('session:status', () => ({
+    protocolInjected: !!sessionStore.current().protocolInjected,
+    running,
+  }));
 
   ipcMain.handle('edge:status', async () => {
     const port = readPort(profileDir);
@@ -529,6 +529,7 @@ function registerIpc(): void {
         {
           emit,
           isStopped: () => stopped,
+          log: (m) => logToFile(m),
           approve: (payload, key) => broker.request(payload, key),
         },
         page,
@@ -539,11 +540,14 @@ function registerIpc(): void {
           maxSteps: 6,
           timeoutMs: 60000,
           workspace: workspaceRoot,
-          injectProtocol: !protocolInjected,
+          injectProtocol: !sessionStore.current().protocolInjected,
+          // 协议送进去了就落盘（哪怕任务随后失败），避免同一会话重复注入
+          onProtocolInjected: () => {
+            sessionStore.markProtocol();
+            sendSessionUpdate(sessionStore.current());
+          },
         },
       );
-      // 协议只在会话的第一个任务注入；跑成功就记住，下个任务直接发任务本身
-      protocolInjected = true;
       return { ok: true };
     } catch (err) {
       const message = (err as Error).message;

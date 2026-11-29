@@ -20,6 +20,12 @@ export interface Session {
   updatedAt: string;
   /** Copilot 对话页的真实地址（能拿到就存，方便以后做恢复） */
   url?: string;
+  /**
+   * 操作规则是否已经在这个 Copilot 对话里注入过。
+   * 落盘是为了别在重启应用后又往同一个对话里灌一遍协议——
+   * 那既浪费一次发送，也正是「发出规则就中断」容易被触发的地方。
+   */
+  protocolInjected?: boolean;
   tasks: SessionTask[];
 }
 
@@ -134,6 +140,14 @@ export class SessionStore {
     const session = this.current();
     if (!url || session.url === url) return;
     session.url = url;
+    this.save();
+  }
+
+  /** 协议已注入这个对话，后续任务不再重复发送 */
+  markProtocol(): void {
+    const session = this.current();
+    if (session.protocolInjected) return;
+    session.protocolInjected = true;
     this.save();
   }
 }
