@@ -7,7 +7,7 @@ import { CopilotPage } from './edge/page';
 import { AgentEvent, runAgentTask } from './agent/loop';
 import { PolicyName } from './agent/policy';
 import { ApprovalBroker, ApprovalDecision, ApprovalRequest } from './agent/approval';
-import { ensureWorkspace, resolveWorkspace, writeConfig } from './workspace';
+import { analyzeCommand, ensureWorkspace, resolveWorkspace, writeConfig } from './workspace';
 
 // ---------------------------------------------------------------- 启动日志
 // 打包后的 GUI 程序没有控制台，出错就「什么都不显示」。
@@ -248,6 +248,20 @@ function registerIpc(): void {
     if (running) return { ok: false, error: '已有任务在跑' };
     running = true;
     stopped = false;
+
+    // 任务描述里就点名了工作区外的路径 → 先提示一次（真正写的时候还会再问）
+    try {
+      const taskPaths = analyzeCommand(payload.task, workspaceRoot);
+      if (taskPaths.outside.length) {
+        emit({
+          type: 'status',
+          status: 'note',
+          message: `任务里提到了工作区外的路径：${taskPaths.outside.map((h) => h.raw).join('、')}\n工作区是 ${workspaceRoot}，真去写这些位置时会让你确认。`,
+        });
+      }
+    } catch {
+      /* 只是提示，失败不影响运行 */
+    }
 
     try {
       const port = readPort(profileDir);

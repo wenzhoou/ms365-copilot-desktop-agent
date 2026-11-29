@@ -26,6 +26,24 @@ describe('classify', () => {
   it('普通查询算只读', () => {
     expect(classify('Get-ChildItem .').risk).toBe('read');
     expect(classify('Get-Content test.csv').risk).toBe('read');
+    expect(classify("Get-Content a.csv | Select-Object -First 5").risk).toBe('read');
+    expect(classify('Get-Process | Sort-Object CPU -Descending').risk).toBe('read');
+    expect(classify('git status; git log --oneline -3').risk).toBe('read');
+    expect(classify('1..5 | ForEach-Object { $_ }').risk).toBe('read');
+  });
+
+  // 这一组是「枚举写入写法」必然漏掉的口子，现在靠白名单兜底
+  it('没见过的写法一律当写入（不再默认只读）', () => {
+    expect(classify("$j = @{a=1} | ConvertTo-Json; [IO.File]::WriteAllText('C:\\work\\t.json', $j)").risk).toBe('write');
+    expect(classify("'{\"a\":1}' > C:\\work\\t.json").risk).toBe('write');
+    expect(classify('choco install jq -y').risk).toBe('write');
+    expect(classify('Get-ChildItem . | Tee-Object out.txt').risk).toBe('write');
+  });
+
+  it('引号里的 & 不会被当成调用运算符', () => {
+    expect(classify('git commit -m "fix: a & b"').risk).toBe('write');
+    expect(classify('Write-Output "a && b"').risk).toBe('read');
+    expect(classify('Get-ChildItem . 2>&1').risk).toBe('read');
   });
 });
 
@@ -60,6 +78,27 @@ describe('decide / workspace 模式', () => {
 
   it('调用脚本要问', () => {
     expect(run('& .\\build.ps1').decision.action).toBe('ask');
+  });
+
+  // 回归：'在 C:\work 下生成一个 json 文件' —— .NET 写法绕过了原分级
+  it('.NET 写入工作区外要问', () => {
+    const cmd = "[IO.File]::WriteAllText('C:\\work\\test.json', '{\"a\":1}')";
+    const { decision, analysis } = run(cmd);
+    expect(analysis.outside.map((h) => h.raw)).toEqual(['C:\\work\\test.json']);
+    expect(decision.action).toBe('ask');
+  });
+
+  it('重定向到工作区外要问', () => {
+    expect(run("Get-Date | Out-File C:\\work\\t.txt").decision.action).toBe('ask');
+    expect(run("'x' > C:\\work\\t.txt").decision.action).toBe('ask');
+  });
+
+  it('区内 .NET 写入看不出路径，也要问', () => {
+    expect(run("[IO.File]::WriteAllText('.\\t.json', '{}')").decision.action).toBe('ask');
+  });
+
+  it('看不出动哪里的安装类命令要问', () => {
+    expect(run('choco install jq -y').decision.action).toBe('ask');
   });
 });
 

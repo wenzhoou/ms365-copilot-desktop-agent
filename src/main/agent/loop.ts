@@ -74,7 +74,7 @@ export async function runAgentTask(ctx: LoopContext, page: CopilotPage, opts: Ru
   };
 
   ctx.emit({ type: 'status', status: 'running', message: '注入协议…' });
-  await exchange(PREAMBLE);
+  await exchange(`${PREAMBLE}\n5. 命令的当前目录是 ${opts.workspace}，尽量只在这个目录里操作。`);
 
   ctx.emit({ type: 'status', status: 'running', message: '发送任务…' });
   let reply = await exchange(opts.task);

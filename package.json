@@ -1,6 +1,6 @@
 {
   "name": "ms365-desktop-agent",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "description": "Desktop agent that drives Microsoft 365 Copilot in a real Edge instance over CDP (personal PoC).",
   "main": "./out/main/index.js",
