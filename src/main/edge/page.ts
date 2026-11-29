@@ -300,7 +300,14 @@ export class CopilotPage {
     // 发送前给「最后一条回复」拍张快照。waitReply 靠它判断这一轮有没有
     // 真的来新回复——否则模型只回一句「好的，请给出任务」时，下一轮会在
     // 新回复出现之前就把那条旧的当成答案，任务当场「完成」。
-    this.baseline = await this.readLast();
+    // 快照读不到就别发：宁可这次不发，也不要拿错基线把后面的判定全带偏。
+    let base: ReplySnapshot | null = null;
+    for (let i = 0; i < 3 && !base; i++) {
+      base = await this.readLast();
+      if (!base) await sleep(250);
+    }
+    if (!base) throw new Error('读不到对话状态（页面可能正在加载），这次没有发送');
+    this.baseline = base;
 
     const hasSend = (await evaluate(this.client, `!!(${SELECTORS.sendButton})`)) as boolean;
     if (hasSend) {
@@ -320,22 +327,25 @@ export class CopilotPage {
   /**
    * 读最后一条助手消息：条数 + 正文。
    * 条数也要，因为「这一轮到底有没有新回复」只能靠它和发送前的快照比。
+   * 读不到（页面正在重渲染 / 在导航）返回 null，让调用方跳过这一轮，
+   * 而不是拿一个假的空快照去比对。
    */
-  private async readLast(): Promise<{ count: number; text: string }> {
-    const raw = (await evaluate(
-      this.client,
-      `(() => {
-        const arts = [...document.querySelectorAll('${SELECTORS.assistant}')];
-        const last = arts[arts.length - 1];
-        const content = last ? last.querySelector('.fai-CopilotMessage__content') || last : null;
-        return JSON.stringify({ count: arts.length, text: (content && content.innerText) || '' });
-      })()`,
-    )) as string;
+  private async readLast(): Promise<ReplySnapshot | null> {
     try {
-      const o = JSON.parse(raw || '{}') as { count?: number; text?: string };
-      return { count: Number(o.count) || 0, text: clean(o.text ?? '') };
+      const raw = await evaluate(
+        this.client,
+        `(() => {
+          const arts = [...document.querySelectorAll('${SELECTORS.assistant}')];
+          const last = arts[arts.length - 1];
+          const content = last ? last.querySelector('.fai-CopilotMessage__content') || last : null;
+          return JSON.stringify({ count: arts.length, text: (content && content.innerText) || '' });
+        })()`,
+      );
+      const o = JSON.parse(String(raw ?? '{}')) as { count?: number; text?: string };
+      if (typeof o?.count !== 'number') return null;
+      return { count: o.count, text: clean(o.text ?? '') };
     } catch {
-      return { count: 0, text: clean(raw) };
+      return null;
     }
   }
 
@@ -378,12 +388,17 @@ export class CopilotPage {
     while (Date.now() - t0 < timeoutMs) {
       if (shouldAbort?.()) return { text: lastText, aborted: true };
       await sleep(700);
-      const [snap, stopping] = await Promise.all([this.readLast(), evaluate(this.client, stopVisible) as Promise<boolean>]);
+      // 页面在重渲染或导航时两边都可能读失败，这轮跳过就行，别让一次抖动打断整个任务
+      const [snapR, stopR] = await Promise.allSettled([this.readLast(), evaluate(this.client, stopVisible)]);
+      const snap = snapR.status === 'fulfilled' ? snapR.value : null;
+      const stopping = stopR.status === 'fulfilled' ? (stopR.value as boolean) : false;
 
       if (onTick && Date.now() - t0 - lastTick >= 15000) {
         lastTick = Date.now() - t0;
         onTick(lastTick);
       }
+
+      if (!snap) continue;
 
       if (!newReplySeen) {
         if (isNewReply(snap, base)) {
