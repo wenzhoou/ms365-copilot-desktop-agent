@@ -51,7 +51,8 @@ const PREAMBLE = `接下来你当我的本地操作顾问。你没有直接访�
 1. 收到任务后，只输出一个 \`\`\`powershell 代码块（里面是要执行的命令），不要写解释。
 2. 我回复 "TOOL_RESULT:" 开头的内容，就是执行输出。
 3. 看到结果后：要么再给一段命令，要么用 "ANSWER:" 开头给最终结论。
-4. 命令输出越短越好：能用一个数字就别输出表格；必须列清单时加 | Select-Object -First 20。`;
+4. 命令输出越短越好：能用一个数字就别输出表格；必须列清单时加 | Select-Object -First 20。
+5. 只接受两种输出形式：一个 \`\`\`powershell 代码块，或 "ANSWER:" 开头的结论。不要用 XML、JSON 或别的工具调用语法，也不要用 bash / sh / cmd 之类的语言标签——我这台机器只有 Windows PowerShell。`;
 
 /** 截断保头保尾——合计行通常在末尾 */
 function clip(text: string, max: number): string {
@@ -98,7 +99,7 @@ export async function runAgentTask(ctx: LoopContext, page: CopilotPage, opts: Ru
   };
 
   ctx.emit({ type: 'status', status: 'running', message: '注入协议…' });
-  await exchange(`${PREAMBLE}\n5. 命令的当前目录是 ${opts.workspace}，尽量只在这个目录里操作。`);
+  await exchange(`${PREAMBLE}\n6. 命令的当前目录是 ${opts.workspace}，尽量只在这个目录里操作。`);
 
   ctx.emit({ type: 'status', status: 'running', message: '发送任务…' });
   let reply = await exchange(opts.task);
